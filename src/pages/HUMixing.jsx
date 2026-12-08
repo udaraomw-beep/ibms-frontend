@@ -1,19 +1,13 @@
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
-
 import { Box, Typography, Button, Alert } from "@mui/material";
 
-// Stock components
 import StockSummary from "../components/stock/StockSummary.jsx";
 import StockQuickFilters from "../components/stock/StockQuickFilters.jsx";
 import StockFilterDrawer from "../components/stock/StockFilterDrawer.jsx";
+import MixingQuantityDialog from "../components/stock/MixingQuantityDialog.jsx";
 import StockTable from "../components/stock/StockTable.jsx";
 
-// Existing stock APIs
 import { getStock, getStockFilters } from "../services/stock.service.js";
-
-// =========================================
-// DEFAULT FILTERS
-// =========================================
 
 function createDefaultFilters() {
   return {
@@ -32,10 +26,6 @@ function createDefaultFilters() {
   };
 }
 
-// =========================================
-// COUNT APPLIED FILTERS
-// =========================================
-
 function countFilters(filters) {
   return Object.entries(filters).filter(([key, value]) => {
     if (Array.isArray(value)) {
@@ -50,14 +40,9 @@ function countFilters(filters) {
   }).length;
 }
 
-// =========================================
-// VALIDATE FILTERS
-// =========================================
-
 function validateFilters(filters) {
   for (const key of ["minQty", "maxQty"]) {
     const value = filters[key];
-
     if (value === "") continue;
 
     const number = Number(value);
@@ -93,97 +78,46 @@ function validateFilters(filters) {
   return "";
 }
 
-// =========================================
-// MAIN HU-MIXING PAGE
-// =========================================
-
 export default function HUMixing() {
-  // =====================================
-  // PAGE SIZE
-  // =====================================
-
   const workspaceRef = useRef(null);
-
   const [workspaceHeight, setWorkspaceHeight] = useState(
     "calc(100dvh - 112px)",
   );
 
-  // =====================================
-  // SEARCH AND FILTER STATE
-  // =====================================
-
   const [searchText, setSearchText] = useState("");
-
   const [appliedFilters, setAppliedFilters] = useState(createDefaultFilters);
-
   const [draftFilters, setDraftFilters] = useState(createDefaultFilters);
-
   const [drawerOpen, setDrawerOpen] = useState(false);
-
   const [filterError, setFilterError] = useState("");
-
   const [quickFilterError, setQuickFilterError] = useState("");
 
-  // =====================================
-  // FILTER OPTIONS
-  // =====================================
-
   const [filterOptions, setFilterOptions] = useState({});
-
   const [optionsLoading, setOptionsLoading] = useState(true);
-
   const [optionsError, setOptionsError] = useState("");
-
   const [optionsVersion, setOptionsVersion] = useState(0);
 
-  // =====================================
-  // STOCK DATA
-  // =====================================
-
   const [records, setRecords] = useState([]);
-
   const [summary, setSummary] = useState(null);
-
   const [total, setTotal] = useState(0);
-
   const [loading, setLoading] = useState(true);
-
   const [stockError, setStockError] = useState("");
 
-  // =====================================
-  // SORTING AND PAGINATION
-  // =====================================
-
   const [page, setPage] = useState(1);
-
   const [limit, setLimit] = useState(50);
-
   const [sortBy, setSortBy] = useState("registeredAt");
-
   const [sortOrder, setSortOrder] = useState("desc");
 
-  // =====================================
-  // DISPLAY SETTINGS
-  // =====================================
-
   const [showDetails, setShowDetails] = useState(false);
-
   const [refreshVersion, setRefreshVersion] = useState(0);
-
   const [lastRefreshed, setLastRefreshed] = useState(null);
 
-  // =====================================
-  // 1. FIT WORKSPACE TO SCREEN HEIGHT
-  // =====================================
-
+  // Fit the stock workspace to the available screen height.
   useLayoutEffect(() => {
     function updateWorkspaceHeight() {
       const element = workspaceRef.current;
-
       if (!element) return;
 
       const rect = element.getBoundingClientRect();
-
       const parent = element.parentElement;
 
       const parentPaddingBottom = parent
@@ -191,7 +125,6 @@ export default function HUMixing() {
         : 0;
 
       const bottomSpacing = Math.max(parentPaddingBottom, 16);
-
       const height = Math.floor(
         window.innerHeight - Math.max(rect.top, 0) - bottomSpacing,
       );
@@ -200,7 +133,6 @@ export default function HUMixing() {
     }
 
     updateWorkspaceHeight();
-
     window.addEventListener("resize", updateWorkspaceHeight);
 
     return () => {
@@ -208,10 +140,7 @@ export default function HUMixing() {
     };
   }, []);
 
-  // =====================================
-  // 2. LOAD AVAILABLE FILTER OPTIONS
-  // =====================================
-
+  // Load the values available in quick and advanced filters.
   useEffect(() => {
     const controller = new AbortController();
 
@@ -221,7 +150,6 @@ export default function HUMixing() {
 
       try {
         const result = await getStockFilters(controller.signal);
-
         if (controller.signal.aborted) return;
 
         setFilterOptions(result || {});
@@ -239,63 +167,42 @@ export default function HUMixing() {
     }
 
     loadOptions();
-
     return () => controller.abort();
   }, [optionsVersion]);
 
-  // =====================================
-  // 3. AUTOMATIC LIVE SEARCH
-  // =====================================
-
+  // Search as the operator types. Clearing the field restores the list.
   useEffect(() => {
     const normalizedSearch = searchText.trim();
 
-    // Avoid unnecessary API requests
-    if (normalizedSearch === appliedFilters.search) {
-      return;
-    }
+    if (normalizedSearch === appliedFilters.search) return;
 
-    // Validate search length
     if (normalizedSearch.length > 200) {
       setQuickFilterError("Search cannot exceed 200 characters.");
-
       return;
     }
 
-    // Search after 300ms of inactivity.
-    // Clear search without the debounce delay.
     const timer = setTimeout(
       () => {
         setPage(1);
-
         setAppliedFilters((previous) => ({
           ...previous,
           search: normalizedSearch,
         }));
-
         setQuickFilterError("");
       },
       normalizedSearch === "" ? 0 : 300,
     );
 
-    // Cancel previous search timer
-    // when the employee continues typing
     return () => clearTimeout(timer);
   }, [searchText, appliedFilters.search]);
 
-  // =====================================
-  // 4. LOAD ACTIVE STOCK
-  // =====================================
-
+  // Reload the stock list and summary when the query or refresh version changes.
   useEffect(() => {
     const controller = new AbortController();
 
     async function loadStock() {
       setLoading(true);
       setStockError("");
-
-      // Keep previous results visible while
-      // the new search or filter is loading.
 
       try {
         const result = await getStock(
@@ -327,8 +234,6 @@ export default function HUMixing() {
 
         const maxPage = Math.max(1, Math.ceil(nextTotal / limit));
 
-        // Correct page if the number
-        // of matching records decreases
         if (page > maxPage) {
           setTotal(nextTotal);
           setRecords([]);
@@ -347,7 +252,6 @@ export default function HUMixing() {
         setRecords([]);
         setSummary(null);
         setTotal(0);
-
         setStockError(
           error.response?.data?.message ||
             error.message ||
@@ -361,13 +265,8 @@ export default function HUMixing() {
     }
 
     loadStock();
-
     return () => controller.abort();
   }, [appliedFilters, page, limit, sortBy, sortOrder, refreshVersion]);
-
-  // =====================================
-  // 5. APPLY FILTERS
-  // =====================================
 
   function commitFilters(nextFilters) {
     const normalized = {
@@ -376,21 +275,13 @@ export default function HUMixing() {
     };
 
     const error = validateFilters(normalized);
-
-    if (error) {
-      return error;
-    }
+    if (error) return error;
 
     setPage(1);
     setAppliedFilters(normalized);
     setQuickFilterError("");
-
     return "";
   }
-
-  // =====================================
-  // 6. QUICK DROPDOWN FILTERS
-  // =====================================
 
   function handleQuickFilterChange(field, value) {
     const error = commitFilters({
@@ -399,18 +290,11 @@ export default function HUMixing() {
       [field]: value,
     });
 
-    if (error) {
-      setQuickFilterError(error);
-    }
+    if (error) setQuickFilterError(error);
   }
-
-  // =====================================
-  // 7. QUICK FILTER BUTTONS
-  // =====================================
 
   function handleQuickToggle(field, value) {
     const current = appliedFilters[field] || [];
-
     const next = current.includes(value)
       ? current.filter((item) => item !== value)
       : [...current, value];
@@ -418,67 +302,38 @@ export default function HUMixing() {
     handleQuickFilterChange(field, next);
   }
 
-  // =====================================
-  // 8. CLEAR ALL FILTERS
-  // =====================================
-
   function handleClearFilters() {
     setSearchText("");
-
     setAppliedFilters(createDefaultFilters());
-
     setDraftFilters(createDefaultFilters());
-
     setFilterError("");
     setQuickFilterError("");
-
     setPage(1);
-
     setSortBy("registeredAt");
     setSortOrder("desc");
   }
 
-  // =====================================
-  // 9. OPEN ADVANCED FILTER DRAWER
-  // =====================================
-
   function handleOpenAdvanced() {
-    // Start with the currently applied
-    // filters and current search text
-
     setDraftFilters({
       ...appliedFilters,
       search: searchText,
     });
-
     setFilterError("");
     setDrawerOpen(true);
   }
 
   function handleCloseAdvanced() {
-    // Unapplied changes are discarded
-    // when the drawer is closed.
-
     setDrawerOpen(false);
     setFilterError("");
   }
-
-  // =====================================
-  // 10. UPDATE ADVANCED FILTER DRAFT
-  // =====================================
 
   function handleDraftChange(field, value) {
     setDraftFilters((previous) => ({
       ...previous,
       [field]: value,
     }));
-
     setFilterError("");
   }
-
-  // =====================================
-  // 11. APPLY ADVANCED FILTERS
-  // =====================================
 
   function handleApplyAdvanced() {
     const error = commitFilters(draftFilters);
@@ -489,27 +344,14 @@ export default function HUMixing() {
     }
 
     setSearchText(draftFilters.search.trim());
-
     setFilterError("");
     setDrawerOpen(false);
   }
 
-  // =====================================
-  // 12. RESET ADVANCED FILTER DRAFT
-  // =====================================
-
   function handleResetAdvanced() {
-    // Reset selections inside the drawer.
-    // Apply Filters confirms the reset.
-
     setDraftFilters(createDefaultFilters());
-
     setFilterError("");
   }
-
-  // =====================================
-  // 13. TABLE SORTING
-  // =====================================
 
   function handleSort(column) {
     if (sortBy === column) {
@@ -522,10 +364,6 @@ export default function HUMixing() {
     setPage(1);
   }
 
-  // =====================================
-  // 14. PAGINATION
-  // =====================================
-
   function handlePageChange(newPage) {
     setPage(newPage);
   }
@@ -535,13 +373,9 @@ export default function HUMixing() {
     setPage(1);
   }
 
-  // =====================================
-  // 15. REFRESH STOCK
-  // =====================================
-
+  // Used by both the Refresh button and a confirmed mixing transfer.
   function handleRefreshStock() {
     setRefreshVersion((previous) => previous + 1);
-
     setOptionsVersion((previous) => previous + 1);
   }
 
@@ -549,50 +383,29 @@ export default function HUMixing() {
     setOptionsVersion((previous) => previous + 1);
   }
 
-  // =====================================
-  // DERIVED VALUES
-  // =====================================
-
   const appliedCount = countFilters(appliedFilters);
-
   const dirty = JSON.stringify(draftFilters) !== JSON.stringify(appliedFilters);
-
   const searchPending = searchText.trim() !== appliedFilters.search;
-
-  // Summarize filters that are not directly
-  // visible in the quick toolbar.
+  const stockLoading = loading || searchPending;
+  const reviewCount = Number(summary?.review_hus || 0);
 
   const hiddenFilters = [
     appliedFilters.sku.length ? `SKU: ${appliedFilters.sku.join(", ")}` : null,
-
     appliedFilters.desk.length
       ? `Desk: ${appliedFilters.desk.join(", ")}`
       : null,
-
     appliedFilters.segment.length
       ? `SEG: ${appliedFilters.segment.join(", ")}`
       : null,
-
     appliedFilters.shipping.length
       ? `Ship: ${appliedFilters.shipping.join(", ")}`
       : null,
-
     appliedFilters.fillStatus !== "ALL"
       ? `Fill: ${appliedFilters.fillStatus}`
       : null,
-
     appliedFilters.minQty !== "" ? `Min QTY: ${appliedFilters.minQty}` : null,
-
     appliedFilters.maxQty !== "" ? `Max QTY: ${appliedFilters.maxQty}` : null,
   ].filter(Boolean);
-
-  const reviewCount = Number(summary?.review_hus || 0);
-
-  const stockLoading = loading || searchPending;
-
-  // =====================================
-  // MAIN COMPACT WORKSPACE
-  // =====================================
 
   return (
     <Box
@@ -600,24 +413,14 @@ export default function HUMixing() {
       sx={{
         display: "flex",
         flexDirection: "column",
-
         width: "100%",
         minWidth: 0,
-
         height: workspaceHeight,
         minHeight: 320,
-
         gap: 1,
-
-        // Desktop: table handles scrolling.
-        // Small screens: workspace can scroll.
         overflow: "auto",
       }}
     >
-      {/* =================================
-          COMPACT PAGE HEADER
-          ================================= */}
-
       <Box
         sx={{
           display: "flex",
@@ -641,6 +444,8 @@ export default function HUMixing() {
           HU-Mixing
         </Typography>
 
+        <MixingQuantityDialog onSaved={handleRefreshStock} />
+
         <Typography variant="caption" color="text.secondary">
           {lastRefreshed
             ? `Stock refreshed: ${lastRefreshed.toLocaleString("en-GB", {
@@ -651,19 +456,11 @@ export default function HUMixing() {
         </Typography>
       </Box>
 
-      {/* =================================
-          COMPACT STATISTICS
-          ================================= */}
-
       <StockSummary
         summary={summary}
         loading={stockLoading}
         filtered={appliedCount > 0}
       />
-
-      {/* =================================
-          QUICK FILTERS AND LIVE SEARCH
-          ================================= */}
 
       <StockQuickFilters
         search={searchText}
@@ -681,18 +478,8 @@ export default function HUMixing() {
         onToggleDetails={() => setShowDetails((previous) => !previous)}
       />
 
-      {/* =================================
-          ACTIVE ADVANCED FILTER INDICATOR
-          ================================= */}
-
       {hiddenFilters.length > 0 && (
-        <Box
-          sx={{
-            px: 0.5,
-            minWidth: 0,
-            flexShrink: 0,
-          }}
-        >
+        <Box sx={{ px: 0.5, minWidth: 0, flexShrink: 0 }}>
           <Typography
             variant="caption"
             noWrap
@@ -705,36 +492,20 @@ export default function HUMixing() {
         </Box>
       )}
 
-      {/* =================================
-          QUICK FILTER ERRORS
-          ================================= */}
-
       {quickFilterError && (
         <Alert
           severity="error"
           onClose={() => setQuickFilterError("")}
-          sx={{
-            py: 0,
-            flexShrink: 0,
-            fontSize: 12,
-          }}
+          sx={{ py: 0, flexShrink: 0, fontSize: 12 }}
         >
           {quickFilterError}
         </Alert>
       )}
 
-      {/* =================================
-          FILTER OPTIONS ERROR
-          ================================= */}
-
       {optionsError && (
         <Alert
           severity="warning"
-          sx={{
-            py: 0,
-            flexShrink: 0,
-            fontSize: 12,
-          }}
+          sx={{ py: 0, flexShrink: 0, fontSize: 12 }}
           action={
             <Button size="small" color="inherit" onClick={handleRefreshOptions}>
               Retry
@@ -744,10 +515,6 @@ export default function HUMixing() {
           {optionsError}
         </Alert>
       )}
-
-      {/* =================================
-          FULL-HEIGHT STOCK TABLE
-          ================================= */}
 
       {stockError && !stockLoading ? (
         <Alert
@@ -762,6 +529,7 @@ export default function HUMixing() {
         </Alert>
       ) : (
         <StockTable
+          key={refreshVersion}
           records={records}
           loading={stockLoading}
           total={total}
@@ -775,10 +543,6 @@ export default function HUMixing() {
           showDetails={showDetails}
         />
       )}
-
-      {/* =================================
-          COMPACT FOOTER INFORMATION
-          ================================= */}
 
       <Box
         sx={{
@@ -802,20 +566,12 @@ export default function HUMixing() {
         {!stockLoading && reviewCount > 0 && (
           <Typography
             variant="caption"
-            sx={{
-              color: "#D97706",
-              fontSize: 11,
-              fontWeight: 600,
-            }}
+            sx={{ color: "#D97706", fontSize: 11, fontWeight: 600 }}
           >
             {reviewCount} HUs require review before mixing.
           </Typography>
         )}
       </Box>
-
-      {/* =================================
-          RIGHT-SIDE ADVANCED FILTER DRAWER
-          ================================= */}
 
       <StockFilterDrawer
         open={drawerOpen}
