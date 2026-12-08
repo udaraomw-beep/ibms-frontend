@@ -1,17 +1,6 @@
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 
-import {
-  useState,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-} from "react";
-
-import {
-  Box,
-  Typography,
-  Button,
-  Alert,
-} from "@mui/material";
+import { Box, Typography, Button, Alert } from "@mui/material";
 
 // Stock components
 import StockSummary from "../components/stock/StockSummary.jsx";
@@ -20,10 +9,7 @@ import StockFilterDrawer from "../components/stock/StockFilterDrawer.jsx";
 import StockTable from "../components/stock/StockTable.jsx";
 
 // Existing stock APIs
-import {
-  getStock,
-  getStockFilters,
-} from "../services/stock.service.js";
+import { getStock, getStockFilters } from "../services/stock.service.js";
 
 // =========================================
 // DEFAULT FILTERS
@@ -51,23 +37,17 @@ function createDefaultFilters() {
 // =========================================
 
 function countFilters(filters) {
-  return Object.entries(filters).filter(
-    ([key, value]) => {
-      if (Array.isArray(value)) {
-        return value.length > 0;
-      }
-
-      if (key === "fillStatus") {
-        return value !== "ALL";
-      }
-
-      return (
-        value !== "" &&
-        value !== null &&
-        value !== undefined
-      );
+  return Object.entries(filters).filter(([key, value]) => {
+    if (Array.isArray(value)) {
+      return value.length > 0;
     }
-  ).length;
+
+    if (key === "fillStatus") {
+      return value !== "ALL";
+    }
+
+    return value !== "" && value !== null && value !== undefined;
+  }).length;
 }
 
 // =========================================
@@ -95,8 +75,7 @@ function validateFilters(filters) {
   if (
     filters.minQty !== "" &&
     filters.maxQty !== "" &&
-    Number(filters.minQty) >
-      Number(filters.maxQty)
+    Number(filters.minQty) > Number(filters.maxQty)
   ) {
     return "Minimum quantity cannot exceed maximum quantity.";
   }
@@ -106,10 +85,7 @@ function validateFilters(filters) {
   }
 
   for (const [key, value] of Object.entries(filters)) {
-    if (
-      Array.isArray(value) &&
-      value.length > 100
-    ) {
+    if (Array.isArray(value) && value.length > 100) {
       return `Select no more than 100 values for ${key}.`;
     }
   }
@@ -128,94 +104,73 @@ export default function HUMixing() {
 
   const workspaceRef = useRef(null);
 
-  const [workspaceHeight, setWorkspaceHeight] =
-    useState("calc(100dvh - 112px)");
+  const [workspaceHeight, setWorkspaceHeight] = useState(
+    "calc(100dvh - 112px)",
+  );
 
   // =====================================
   // SEARCH AND FILTER STATE
   // =====================================
 
-  const [searchText, setSearchText] =
-    useState("");
+  const [searchText, setSearchText] = useState("");
 
-  const [appliedFilters, setAppliedFilters] =
-    useState(createDefaultFilters);
+  const [appliedFilters, setAppliedFilters] = useState(createDefaultFilters);
 
-  const [draftFilters, setDraftFilters] =
-    useState(createDefaultFilters);
+  const [draftFilters, setDraftFilters] = useState(createDefaultFilters);
 
-  const [drawerOpen, setDrawerOpen] =
-    useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const [filterError, setFilterError] =
-    useState("");
+  const [filterError, setFilterError] = useState("");
 
-  const [quickFilterError, setQuickFilterError] =
-    useState("");
+  const [quickFilterError, setQuickFilterError] = useState("");
 
   // =====================================
   // FILTER OPTIONS
   // =====================================
 
-  const [filterOptions, setFilterOptions] =
-    useState({});
+  const [filterOptions, setFilterOptions] = useState({});
 
-  const [optionsLoading, setOptionsLoading] =
-    useState(true);
+  const [optionsLoading, setOptionsLoading] = useState(true);
 
-  const [optionsError, setOptionsError] =
-    useState("");
+  const [optionsError, setOptionsError] = useState("");
 
-  const [optionsVersion, setOptionsVersion] =
-    useState(0);
+  const [optionsVersion, setOptionsVersion] = useState(0);
 
   // =====================================
   // STOCK DATA
   // =====================================
 
-  const [records, setRecords] =
-    useState([]);
+  const [records, setRecords] = useState([]);
 
-  const [summary, setSummary] =
-    useState(null);
+  const [summary, setSummary] = useState(null);
 
-  const [total, setTotal] =
-    useState(0);
+  const [total, setTotal] = useState(0);
 
-  const [loading, setLoading] =
-    useState(true);
+  const [loading, setLoading] = useState(true);
 
-  const [stockError, setStockError] =
-    useState("");
+  const [stockError, setStockError] = useState("");
 
   // =====================================
   // SORTING AND PAGINATION
   // =====================================
 
-  const [page, setPage] =
-    useState(1);
+  const [page, setPage] = useState(1);
 
-  const [limit, setLimit] =
-    useState(50);
+  const [limit, setLimit] = useState(50);
 
-  const [sortBy, setSortBy] =
-    useState("registeredAt");
+  const [sortBy, setSortBy] = useState("registeredAt");
 
-  const [sortOrder, setSortOrder] =
-    useState("desc");
+  const [sortOrder, setSortOrder] = useState("desc");
 
   // =====================================
   // DISPLAY SETTINGS
   // =====================================
 
-  const [showDetails, setShowDetails] =
-    useState(false);
+  const [showDetails, setShowDetails] = useState(false);
 
-  const [refreshVersion, setRefreshVersion] =
-    useState(0);
+  const [refreshVersion, setRefreshVersion] = useState(0);
 
-  const [lastRefreshed, setLastRefreshed] =
-    useState(null);
+  const [lastRefreshed, setLastRefreshed] = useState(null);
 
   // =====================================
   // 1. FIT WORKSPACE TO SCREEN HEIGHT
@@ -232,40 +187,24 @@ export default function HUMixing() {
       const parent = element.parentElement;
 
       const parentPaddingBottom = parent
-        ? parseFloat(
-            window.getComputedStyle(parent)
-              .paddingBottom
-          ) || 0
+        ? parseFloat(window.getComputedStyle(parent).paddingBottom) || 0
         : 0;
 
-      const bottomSpacing = Math.max(
-        parentPaddingBottom,
-        16
-      );
+      const bottomSpacing = Math.max(parentPaddingBottom, 16);
 
       const height = Math.floor(
-        window.innerHeight -
-        Math.max(rect.top, 0) -
-        bottomSpacing
+        window.innerHeight - Math.max(rect.top, 0) - bottomSpacing,
       );
 
-      setWorkspaceHeight(
-        `${Math.max(height, 320)}px`
-      );
+      setWorkspaceHeight(`${Math.max(height, 320)}px`);
     }
 
     updateWorkspaceHeight();
 
-    window.addEventListener(
-      "resize",
-      updateWorkspaceHeight
-    );
+    window.addEventListener("resize", updateWorkspaceHeight);
 
     return () => {
-      window.removeEventListener(
-        "resize",
-        updateWorkspaceHeight
-      );
+      window.removeEventListener("resize", updateWorkspaceHeight);
     };
   }, []);
 
@@ -281,22 +220,17 @@ export default function HUMixing() {
       setOptionsError("");
 
       try {
-        const result = await getStockFilters(
-          controller.signal
-        );
+        const result = await getStockFilters(controller.signal);
 
         if (controller.signal.aborted) return;
 
         setFilterOptions(result || {});
-
       } catch (error) {
         if (controller.signal.aborted) return;
 
         setOptionsError(
-          error.response?.data?.message ||
-          "Unable to retrieve filter options."
+          error.response?.data?.message || "Unable to retrieve filter options.",
         );
-
       } finally {
         if (!controller.signal.aborted) {
           setOptionsLoading(false);
@@ -307,7 +241,6 @@ export default function HUMixing() {
     loadOptions();
 
     return () => controller.abort();
-
   }, [optionsVersion]);
 
   // =====================================
@@ -315,43 +248,39 @@ export default function HUMixing() {
   // =====================================
 
   useEffect(() => {
-    const normalizedSearch =
-      searchText.trim();
+    const normalizedSearch = searchText.trim();
 
     // Avoid unnecessary API requests
-    if (
-      normalizedSearch === appliedFilters.search
-    ) {
+    if (normalizedSearch === appliedFilters.search) {
       return;
     }
 
     // Validate search length
     if (normalizedSearch.length > 200) {
-      setQuickFilterError(
-        "Search cannot exceed 200 characters."
-      );
+      setQuickFilterError("Search cannot exceed 200 characters.");
 
       return;
     }
 
     // Search after 300ms of inactivity.
     // Clear search without the debounce delay.
-    const timer = setTimeout(() => {
-      setPage(1);
+    const timer = setTimeout(
+      () => {
+        setPage(1);
 
-      setAppliedFilters((previous) => ({
-        ...previous,
-        search: normalizedSearch,
-      }));
+        setAppliedFilters((previous) => ({
+          ...previous,
+          search: normalizedSearch,
+        }));
 
-      setQuickFilterError("");
-
-    }, normalizedSearch === "" ? 0 : 300);
+        setQuickFilterError("");
+      },
+      normalizedSearch === "" ? 0 : 300,
+    );
 
     // Cancel previous search timer
     // when the employee continues typing
     return () => clearTimeout(timer);
-
   }, [searchText, appliedFilters.search]);
 
   // =====================================
@@ -377,7 +306,7 @@ export default function HUMixing() {
             sortBy,
             sortOrder,
           },
-          controller.signal
+          controller.signal,
         );
 
         if (controller.signal.aborted) return;
@@ -387,28 +316,16 @@ export default function HUMixing() {
           !result.summary ||
           !result.pagination
         ) {
-          throw new Error(
-            "Invalid stock API response."
-          );
+          throw new Error("Invalid stock API response.");
         }
 
-        const nextTotal = Number(
-          result.pagination.total
-        );
+        const nextTotal = Number(result.pagination.total);
 
-        if (
-          !Number.isSafeInteger(nextTotal) ||
-          nextTotal < 0
-        ) {
-          throw new Error(
-            "Invalid stock record count."
-          );
+        if (!Number.isSafeInteger(nextTotal) || nextTotal < 0) {
+          throw new Error("Invalid stock record count.");
         }
 
-        const maxPage = Math.max(
-          1,
-          Math.ceil(nextTotal / limit)
-        );
+        const maxPage = Math.max(1, Math.ceil(nextTotal / limit));
 
         // Correct page if the number
         // of matching records decreases
@@ -424,7 +341,6 @@ export default function HUMixing() {
         setRecords(result.data);
         setSummary(result.summary);
         setLastRefreshed(new Date());
-
       } catch (error) {
         if (controller.signal.aborted) return;
 
@@ -434,10 +350,9 @@ export default function HUMixing() {
 
         setStockError(
           error.response?.data?.message ||
-          error.message ||
-          "Unable to retrieve active stock."
+            error.message ||
+            "Unable to retrieve active stock.",
         );
-
       } finally {
         if (!controller.signal.aborted) {
           setLoading(false);
@@ -448,15 +363,7 @@ export default function HUMixing() {
     loadStock();
 
     return () => controller.abort();
-
-  }, [
-    appliedFilters,
-    page,
-    limit,
-    sortBy,
-    sortOrder,
-    refreshVersion,
-  ]);
+  }, [appliedFilters, page, limit, sortBy, sortOrder, refreshVersion]);
 
   // =====================================
   // 5. APPLY FILTERS
@@ -502,13 +409,10 @@ export default function HUMixing() {
   // =====================================
 
   function handleQuickToggle(field, value) {
-    const current =
-      appliedFilters[field] || [];
+    const current = appliedFilters[field] || [];
 
     const next = current.includes(value)
-      ? current.filter(
-          (item) => item !== value
-        )
+      ? current.filter((item) => item !== value)
       : [...current, value];
 
     handleQuickFilterChange(field, next);
@@ -521,13 +425,9 @@ export default function HUMixing() {
   function handleClearFilters() {
     setSearchText("");
 
-    setAppliedFilters(
-      createDefaultFilters()
-    );
+    setAppliedFilters(createDefaultFilters());
 
-    setDraftFilters(
-      createDefaultFilters()
-    );
+    setDraftFilters(createDefaultFilters());
 
     setFilterError("");
     setQuickFilterError("");
@@ -581,18 +481,14 @@ export default function HUMixing() {
   // =====================================
 
   function handleApplyAdvanced() {
-    const error = commitFilters(
-      draftFilters
-    );
+    const error = commitFilters(draftFilters);
 
     if (error) {
       setFilterError(error);
       return;
     }
 
-    setSearchText(
-      draftFilters.search.trim()
-    );
+    setSearchText(draftFilters.search.trim());
 
     setFilterError("");
     setDrawerOpen(false);
@@ -606,9 +502,7 @@ export default function HUMixing() {
     // Reset selections inside the drawer.
     // Apply Filters confirms the reset.
 
-    setDraftFilters(
-      createDefaultFilters()
-    );
+    setDraftFilters(createDefaultFilters());
 
     setFilterError("");
   }
@@ -619,10 +513,7 @@ export default function HUMixing() {
 
   function handleSort(column) {
     if (sortBy === column) {
-      setSortOrder((previous) =>
-        previous === "asc" ? "desc" : "asc"
-      );
-
+      setSortOrder((previous) => (previous === "asc" ? "desc" : "asc"));
     } else {
       setSortBy(column);
       setSortOrder("asc");
@@ -649,42 +540,30 @@ export default function HUMixing() {
   // =====================================
 
   function handleRefreshStock() {
-    setRefreshVersion(
-      (previous) => previous + 1
-    );
+    setRefreshVersion((previous) => previous + 1);
 
-    setOptionsVersion(
-      (previous) => previous + 1
-    );
+    setOptionsVersion((previous) => previous + 1);
   }
 
   function handleRefreshOptions() {
-    setOptionsVersion(
-      (previous) => previous + 1
-    );
+    setOptionsVersion((previous) => previous + 1);
   }
 
   // =====================================
   // DERIVED VALUES
   // =====================================
 
-  const appliedCount =
-    countFilters(appliedFilters);
+  const appliedCount = countFilters(appliedFilters);
 
-  const dirty =
-    JSON.stringify(draftFilters) !==
-    JSON.stringify(appliedFilters);
+  const dirty = JSON.stringify(draftFilters) !== JSON.stringify(appliedFilters);
 
-  const searchPending =
-    searchText.trim() !== appliedFilters.search;
+  const searchPending = searchText.trim() !== appliedFilters.search;
 
   // Summarize filters that are not directly
   // visible in the quick toolbar.
 
   const hiddenFilters = [
-    appliedFilters.sku.length
-      ? `SKU: ${appliedFilters.sku.join(", ")}`
-      : null,
+    appliedFilters.sku.length ? `SKU: ${appliedFilters.sku.join(", ")}` : null,
 
     appliedFilters.desk.length
       ? `Desk: ${appliedFilters.desk.join(", ")}`
@@ -702,21 +581,14 @@ export default function HUMixing() {
       ? `Fill: ${appliedFilters.fillStatus}`
       : null,
 
-    appliedFilters.minQty !== ""
-      ? `Min QTY: ${appliedFilters.minQty}`
-      : null,
+    appliedFilters.minQty !== "" ? `Min QTY: ${appliedFilters.minQty}` : null,
 
-    appliedFilters.maxQty !== ""
-      ? `Max QTY: ${appliedFilters.maxQty}`
-      : null,
+    appliedFilters.maxQty !== "" ? `Max QTY: ${appliedFilters.maxQty}` : null,
   ].filter(Boolean);
 
-  const reviewCount = Number(
-    summary?.review_hus || 0
-  );
+  const reviewCount = Number(summary?.review_hus || 0);
 
-  const stockLoading =
-    loading || searchPending;
+  const stockLoading = loading || searchPending;
 
   // =====================================
   // MAIN COMPACT WORKSPACE
@@ -769,18 +641,12 @@ export default function HUMixing() {
           HU-Mixing
         </Typography>
 
-        <Typography
-          variant="caption"
-          color="text.secondary"
-        >
+        <Typography variant="caption" color="text.secondary">
           {lastRefreshed
-            ? `Stock refreshed: ${lastRefreshed.toLocaleString(
-                "en-GB",
-                {
-                  timeZone: "Asia/Colombo",
-                  hour12: false,
-                }
-              )}`
+            ? `Stock refreshed: ${lastRefreshed.toLocaleString("en-GB", {
+                timeZone: "Asia/Colombo",
+                hour12: false,
+              })}`
             : "Active Stock Management"}
         </Typography>
       </Box>
@@ -802,24 +668,17 @@ export default function HUMixing() {
       <StockQuickFilters
         search={searchText}
         onSearchChange={setSearchText}
-
         filters={appliedFilters}
         options={filterOptions}
-
         onFilterChange={handleQuickFilterChange}
         onQuickToggle={handleQuickToggle}
         onClear={handleClearFilters}
         onRefresh={handleRefreshStock}
-
         onOpenAdvanced={handleOpenAdvanced}
-
         loading={stockLoading}
         appliedCount={appliedCount}
-
         showDetails={showDetails}
-        onToggleDetails={() =>
-          setShowDetails((previous) => !previous)
-        }
+        onToggleDetails={() => setShowDetails((previous) => !previous)}
       />
 
       {/* =================================
@@ -877,11 +736,7 @@ export default function HUMixing() {
             fontSize: 12,
           }}
           action={
-            <Button
-              size="small"
-              color="inherit"
-              onClick={handleRefreshOptions}
-            >
+            <Button size="small" color="inherit" onClick={handleRefreshOptions}>
               Retry
             </Button>
           }
@@ -898,11 +753,7 @@ export default function HUMixing() {
         <Alert
           severity="error"
           action={
-            <Button
-              color="inherit"
-              size="small"
-              onClick={handleRefreshStock}
-            >
+            <Button color="inherit" size="small" onClick={handleRefreshStock}>
               Retry
             </Button>
           }
@@ -916,14 +767,11 @@ export default function HUMixing() {
           total={total}
           page={page}
           limit={limit}
-
           sortBy={sortBy}
           sortOrder={sortOrder}
-
           onSort={handleSort}
           onPageChange={handlePageChange}
           onLimitChange={handleLimitChange}
-
           showDetails={showDetails}
         />
       )}
@@ -948,8 +796,7 @@ export default function HUMixing() {
           color="text.secondary"
           sx={{ fontSize: 10.5 }}
         >
-          Mixing: Same Brand + SEG + Shipping + GSP.
-          Estimated target: 85%–120%.
+          Mixing: Same Brand + SEG + Shipping + GSP. Estimated target: 85%–120%.
         </Typography>
 
         {!stockLoading && reviewCount > 0 && (
@@ -973,17 +820,13 @@ export default function HUMixing() {
       <StockFilterDrawer
         open={drawerOpen}
         onClose={handleCloseAdvanced}
-
         values={draftFilters}
         options={filterOptions}
         optionsLoading={optionsLoading}
-
         onChange={handleDraftChange}
         onApply={handleApplyAdvanced}
         onReset={handleResetAdvanced}
-
         onRefreshOptions={handleRefreshOptions}
-
         error={filterError}
         dirty={dirty}
         appliedCount={appliedCount}
