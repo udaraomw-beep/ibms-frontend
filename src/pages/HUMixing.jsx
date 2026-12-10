@@ -5,6 +5,7 @@ import StockSummary from "../components/stock/StockSummary.jsx";
 import StockQuickFilters from "../components/stock/StockQuickFilters.jsx";
 import StockFilterDrawer from "../components/stock/StockFilterDrawer.jsx";
 import MixingQuantityDialog from "../components/stock/MixingQuantityDialog.jsx";
+import MixingHistoryDialog from "../components/stock/MixingHistoryDialog.jsx";
 import StockTable from "../components/stock/StockTable.jsx";
 
 import { getStock, getStockFilters } from "../services/stock.service.js";
@@ -444,7 +445,17 @@ export default function HUMixing() {
           HU-Mixing
         </Typography>
 
-        <MixingQuantityDialog onSaved={handleRefreshStock} />
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: 1,
+          }}
+        >
+          <MixingQuantityDialog onSaved={handleRefreshStock} />
+          <MixingHistoryDialog />
+        </Box>
 
         <Typography variant="caption" color="text.secondary">
           {lastRefreshed

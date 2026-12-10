@@ -1,4 +1,3 @@
-
 import {
   AppBar,
   Box,
@@ -21,11 +20,7 @@ import LocalShippingIcon from "@mui/icons-material/LocalShipping";
 import HistoryIcon from "@mui/icons-material/History";
 import AssessmentIcon from "@mui/icons-material/Assessment";
 
-import {
-  Outlet,
-  useNavigate,
-  useLocation,
-} from "react-router-dom";
+import { Outlet, useNavigate, useLocation } from "react-router-dom";
 
 const drawerWidth = 230;
 
@@ -64,7 +59,7 @@ const menuItems = [
     label: "Mergeable",
     path: "/mergeable",
     icon: PrintIcon,
-    ready: false,
+    ready: true,
   },
   {
     label: "HU-Out",
@@ -95,21 +90,15 @@ export default function MainLayout() {
       <AppBar
         position="fixed"
         sx={{
-          zIndex: (theme) =>
-            theme.zIndex.drawer + 1,
+          zIndex: (theme) => theme.zIndex.drawer + 1,
         }}
       >
         <Toolbar>
-          <Typography
-            variant="h6"
-            sx={{ flexGrow: 1 }}
-          >
+          <Typography variant="h6" sx={{ flexGrow: 1 }}>
             OMEGALINE | IBMS
           </Typography>
 
-          <Typography variant="body2">
-            Development
-          </Typography>
+          <Typography variant="body2">Development</Typography>
         </Toolbar>
       </AppBar>
 
@@ -137,9 +126,7 @@ export default function MainLayout() {
               <ListItemButton
                 key={item.path}
                 disabled={!item.ready}
-                selected={
-                  location.pathname === item.path
-                }
+                selected={location.pathname === item.path}
                 onClick={() => navigate(item.path)}
                 sx={{
                   borderRadius: 1,
@@ -154,9 +141,7 @@ export default function MainLayout() {
                   },
                 }}
               >
-                <ListItemIcon
-                  sx={{ color: "#FFFFFF", minWidth: 38 }}
-                >
+                <ListItemIcon sx={{ color: "#FFFFFF", minWidth: 38 }}>
                   <Icon />
                 </ListItemIcon>
 

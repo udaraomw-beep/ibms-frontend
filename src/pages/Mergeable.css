@@ -1,0 +1,123 @@
+.mergeable-screen-table {
+  max-height: 66vh;
+  overflow: auto;
+  border: 1px solid #d7dee5;
+  background: white;
+}
+
+.mergeable-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  color: #172b3a;
+}
+
+.mergeable-table th,
+.mergeable-table td {
+  padding: 6px 8px;
+  border: 1px solid #d7dee5;
+  text-align: left;
+  vertical-align: top;
+}
+
+.mergeable-screen-table th {
+  position: sticky;
+  top: 0;
+  background: #173b59;
+  color: white;
+}
+
+.mergeable-screen-table tbody tr:nth-child(even) {
+  background: #f4f7fa;
+}
+
+.mergeable-table .mergeable-number {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mergeable-table .mergeable-check {
+  text-align: center;
+}
+
+.mergeable-check-box {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 1px solid #333;
+}
+
+.mergeable-hu {
+  font-family: monospace;
+  white-space: nowrap;
+}
+
+.mergeable-content-line + .mergeable-content-line {
+  margin-top: 3px;
+}
+
+.mergeable-print-sheet {
+  display: none;
+}
+
+@media print {
+  /* The print sheet is a direct child of body, outside the app layout. */
+  body:has(> .mergeable-print-sheet) > :not(.mergeable-print-sheet) {
+    display: none !important;
+  }
+
+  body:has(> .mergeable-print-sheet) {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: white !important;
+  }
+
+  .mergeable-print-sheet {
+    display: block;
+    page: mergeable-report;
+    color: black;
+    font:
+      9pt Arial,
+      sans-serif;
+  }
+
+  .mergeable-print-sheet h1 {
+    margin: 0 0 3mm;
+    font-size: 15pt;
+  }
+
+  .mergeable-print-sheet p {
+    margin: 0 0 2mm;
+  }
+
+  .mergeable-print-sheet .mergeable-table {
+    margin-top: 4mm;
+    font-size: 8pt;
+    color: black;
+  }
+
+  .mergeable-print-sheet th,
+  .mergeable-print-sheet td {
+    padding: 1.5mm;
+    border: 0.2mm solid #555;
+  }
+
+  .mergeable-print-sheet thead {
+    display: table-header-group;
+  }
+
+  .mergeable-print-sheet tr {
+    break-inside: avoid;
+  }
+
+  .mergeable-print-sheet .mergeable-signature {
+    margin-top: 8mm;
+    break-inside: avoid;
+  }
+}
+
+@page mergeable-report {
+  size: A4 landscape;
+  margin: 10mm;
+}

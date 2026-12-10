@@ -1,0 +1,100 @@
+.mix-plan-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.mix-plan-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.mix-plan-table th,
+.mix-plan-table td {
+  border: 1px solid #cbd5df;
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.mix-plan-table th {
+  background: #173b59;
+  color: white;
+}
+
+.mix-plan-table tbody tr:nth-child(even) {
+  background: #f2f6fa;
+}
+
+.mix-plan-hu {
+  font-family: monospace;
+  white-space: nowrap;
+}
+
+.mix-plan-sheet h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.mix-plan-sheet p {
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+
+.mix-plan-print {
+  display: none;
+}
+
+@page mixing-instructions {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
+@media print {
+  /* The Mergeable page also has a print sheet. When printing a plan,
+     show only the reviewed instructions. */
+  body:has(> .mix-plan-print) > :not(.mix-plan-print) {
+    display: none !important;
+  }
+
+  body:has(> .mix-plan-print) {
+    display: block !important;
+    overflow: visible !important;
+    height: auto !important;
+    padding: 0 !important;
+  }
+
+  /* Override the existing Mergeable page's rule that hides siblings
+     of its own print sheet. */
+  body:has(> .mix-plan-print) > .mix-plan-print.mix-plan-print {
+    display: block !important;
+    page: mixing-instructions;
+    font:
+      9pt Arial,
+      sans-serif;
+    color: black;
+  }
+
+  .mix-plan-print .mix-plan-table {
+    font-size: 8pt;
+  }
+
+  .mix-plan-print .mix-plan-table th {
+    background: white;
+    color: black;
+  }
+
+  .mix-plan-print .mix-plan-table td,
+  .mix-plan-print .mix-plan-table th {
+    padding: 1.5mm;
+    border: 1px solid #555;
+  }
+
+  .mix-plan-print thead {
+    display: table-header-group;
+  }
+
+  .mix-plan-print tr {
+    break-inside: avoid;
+  }
+}

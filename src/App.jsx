@@ -1,9 +1,4 @@
-
-import {
-  Routes,
-  Route,
-  Navigate,
-} from "react-router-dom";
+import { Routes, Route, Navigate } from "react-router-dom";
 
 // Main application layout
 import MainLayout from "./layouts/MainLayout.jsx";
@@ -16,43 +11,28 @@ import HUIn from "./pages/HUIn.jsx";
 // New HU-Mixing page
 import HUMixing from "./pages/HUMixing.jsx";
 
+import Mergeable from "./pages/Mergeable.jsx";
+
 export default function App() {
   return (
     <Routes>
-      <Route
-        path="/"
-        element={<MainLayout />}
-      >
+      <Route path="/" element={<MainLayout />}>
         {/* Dashboard */}
-        <Route
-          index
-          element={<Dashboard />}
-        />
+        <Route index element={<Dashboard />} />
 
         {/* Excel data synchronization */}
-        <Route
-          path="data-update"
-          element={<DataUpdate />}
-        />
+        <Route path="data-update" element={<DataUpdate />} />
 
         {/* Bulk HU-In registration */}
-        <Route
-          path="hu-in"
-          element={<HUIn />}
-        />
+        <Route path="hu-in" element={<HUIn />} />
 
         {/* Active Stock and HU-Mixing */}
-        <Route
-          path="hu-mixing"
-          element={<HUMixing />}
-        />
+        <Route path="hu-mixing" element={<HUMixing />} />
+        <Route path="mergeable" element={<Mergeable />} />
       </Route>
 
       {/* Unknown routes */}
-      <Route
-        path="*"
-        element={<Navigate to="/" replace />}
-      />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }
