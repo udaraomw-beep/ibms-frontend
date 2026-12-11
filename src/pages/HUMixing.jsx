@@ -10,6 +10,8 @@ import StockTable from "../components/stock/StockTable.jsx";
 
 import { getStock, getStockFilters } from "../services/stock.service.js";
 
+import ConfirmPackedDialog from "../components/stock/ConfirmPackedDialog.jsx";
+
 function createDefaultFilters() {
   return {
     search: "",
@@ -454,6 +456,9 @@ export default function HUMixing() {
           }}
         >
           <MixingQuantityDialog onSaved={handleRefreshStock} />
+          <MixingHistoryDialog />
+          <MixingQuantityDialog onSaved={handleRefreshStock} />
+          <ConfirmPackedDialog onCompleted={handleRefreshStock} />
           <MixingHistoryDialog />
         </Box>
 

@@ -25,13 +25,35 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
 
 function PlanSheet({ preview }) {
   const total = preview.data.reduce((sum, row) => sum + row.quantity, 0);
+  const saved = preview.planStatus === "SAVED";
 
   return (
     <section className="mix-plan-sheet">
       <h2>Omegaline IBMS · Mixing instructions</h2>
+
       <p>
-        Test draft · {dateFormat.format(new Date(preview.generatedAt))} (Sri
-        Lanka) · {preview.data.length} moves · {total} pieces
+        <strong>
+          {preview.planStatus === "COMPLETED"
+            ? "Completed · already packed"
+            : saved
+              ? "Saved plan"
+              : "Preview"}
+        </strong>
+        {" · "}Plan ID: {preview.planId}
+      </p>
+
+      <p>
+        Previewed {dateFormat.format(new Date(preview.generatedAt))}
+        {saved && (
+          <>
+            {" · "}Saved {dateFormat.format(new Date(preview.savedAt))}
+          </>
+        )}{" "}
+        (Sri Lanka)
+        {" · "}
+        {preview.data.length} moves
+        {" · "}
+        {total} pieces
       </p>
 
       <table className="mix-plan-table">
@@ -48,6 +70,7 @@ function PlanSheet({ preview }) {
             <th>Fill after</th>
           </tr>
         </thead>
+
         <tbody>
           {preview.data.map((row, index) => (
             <tr key={row.sourceHU}>
@@ -76,8 +99,11 @@ export default function MixingPlanDialog() {
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [lookupId, setLookupId] = useState("");
   const [loaded, setLoaded] = useState(false);
+
   const lock = useRef(false);
+  const isSaved = preview?.planStatus === "SAVED";
 
   async function run(action) {
     if (lock.current) return;
@@ -98,10 +124,6 @@ export default function MixingPlanDialog() {
 
   function generate() {
     return run(async () => {
-      setPreview(null);
-      setRows([]);
-      setLoaded(false);
-
       const response = await api.get("/mixing-plans/generate");
       const body = response.data;
 
@@ -109,6 +131,7 @@ export default function MixingPlanDialog() {
         throw new Error("Invalid plan response.");
       }
 
+      setPreview(null);
       setRows(
         body.data.map((row) => ({
           ...row,
@@ -121,12 +144,16 @@ export default function MixingPlanDialog() {
   }
 
   function openDialog() {
+    setRows([]);
+    setPreview(null);
+    setLoaded(false);
     setOpen(true);
     generate();
   }
 
   function closeDialog() {
     if (lock.current) return;
+
     setOpen(false);
     setPreview(null);
   }
@@ -134,6 +161,7 @@ export default function MixingPlanDialog() {
   function editRow(sourceHU, patch) {
     setPreview(null);
     setError("");
+
     setRows((previous) =>
       previous.map((row) =>
         row.sourceHU === sourceHU ? { ...row, ...patch } : row,
@@ -170,7 +198,9 @@ export default function MixingPlanDialog() {
           };
         });
 
-      if (!moves.length) throw new Error("Select at least one move.");
+      if (!moves.length) {
+        throw new Error("Select at least one move.");
+      }
 
       const response = await api.post("/mixing-plans/preview", { moves });
       const body = response.data;
@@ -184,7 +214,67 @@ export default function MixingPlanDialog() {
         throw new Error("The server returned an incomplete preview.");
       }
 
+      if (!body.planId || !body.previewTicket) {
+        throw new Error(
+          "The preview is missing its Plan ID or save ticket. Check the updated backend preview route and restart the backend.",
+        );
+      }
+
       setPreview(body);
+    });
+  }
+
+  function showSavedPlan(saved, expectedId) {
+    if (
+      saved?.status !== "success" ||
+      saved.planStatus !== "SAVED" ||
+      String(saved.planId).toLowerCase() !== expectedId.toLowerCase() ||
+      !Array.isArray(saved.data) ||
+      !saved.data.length ||
+      !Number.isFinite(Date.parse(saved.generatedAt)) ||
+      !Number.isFinite(Date.parse(saved.savedAt))
+    ) {
+      throw new Error(
+        "The server did not return the expected saved sheet. Check it using Open saved plan.",
+      );
+    }
+
+    setPreview(saved);
+    setLookupId(saved.planId);
+    setRows([]);
+    setLoaded(false);
+  }
+
+  function saveReviewedPlan() {
+    return run(async () => {
+      if (!preview?.previewTicket) {
+        throw new Error("Preview the selected moves before saving.");
+      }
+
+      // Keep the ID available for lookup even if the save response times out.
+      setLookupId(preview.planId);
+
+      const response = await api.post("/mixing-plans/save", {
+        previewTicket: preview.previewTicket,
+      });
+
+      showSavedPlan(response.data, preview.planId);
+    });
+  }
+
+  function reopenSavedPlan() {
+    return run(async () => {
+      const id = lookupId.trim();
+
+      if (!id) {
+        throw new Error("Paste or type the Plan ID first.");
+      }
+
+      const response = await api.get(
+        `/mixing-plans/saved/${encodeURIComponent(id)}`,
+      );
+
+      showSavedPlan(response.data, id);
     });
   }
 
@@ -201,14 +291,48 @@ export default function MixingPlanDialog() {
         maxWidth="xl"
         aria-labelledby="mix-plan-title"
       >
-        <DialogTitle id="mix-plan-title">
-          Generate and preview mixing plan
-        </DialogTitle>
+        <DialogTitle id="mix-plan-title">Mixing plan</DialogTitle>
 
         <DialogContent dividers>
           <Stack spacing={2}>
-            {busy && <LinearProgress aria-label="Checking stock" />}
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              spacing={1}
+              alignItems={{ sm: "center" }}
+            >
+              <TextField
+                fullWidth
+                size="small"
+                label="Open by Plan ID"
+                placeholder="Paste the Plan ID from a saved sheet"
+                value={lookupId}
+                disabled={busy}
+                onChange={(event) => setLookupId(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    reopenSavedPlan();
+                  }
+                }}
+              />
+
+              <Button
+                variant="outlined"
+                disabled={busy || !lookupId.trim()}
+                onClick={reopenSavedPlan}
+                sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
+              >
+                Open saved plan
+              </Button>
+            </Stack>
+
+            {busy && <LinearProgress aria-label="Loading mixing plan" />}
+
             {error && <Alert severity="error">{error}</Alert>}
+
+            {isSaved && (
+              <Alert severity="success">Saved plan · {preview.planId}</Alert>
+            )}
 
             {loaded && rows.length === 0 && (
               <Alert severity="info">
@@ -221,7 +345,7 @@ export default function MixingPlanDialog() {
               <>
                 <Typography variant="body2">
                   Use the suggested pieces, edit a quantity, or untick a move.
-                  Preview checks the selected moves against current stock.
+                  Preview the selected moves before saving.
                 </Typography>
 
                 <div className="mix-plan-scroll">
@@ -238,6 +362,7 @@ export default function MixingPlanDialog() {
                         <th>Put into HU / desk</th>
                       </tr>
                     </thead>
+
                     <tbody>
                       {rows.map((row) => (
                         <tr key={row.sourceHU}>
@@ -246,8 +371,10 @@ export default function MixingPlanDialog() {
                               size="small"
                               checked={row.included}
                               disabled={busy}
-                              inputProps={{
-                                "aria-label": `Include HU ${row.sourceHU}`,
+                              slotProps={{
+                                input: {
+                                  "aria-label": `Include HU ${row.sourceHU}`,
+                                },
                               }}
                               onChange={(event) =>
                                 editRow(row.sourceHU, {
@@ -256,15 +383,18 @@ export default function MixingPlanDialog() {
                               }
                             />
                           </td>
+
                           <td>
                             <span className="mix-plan-hu">{row.sourceHU}</span>
                             <br />
                             {row.sourceDesk || "—"}
                           </td>
+
                           <td>{row.po}</td>
                           <td>{row.sku}</td>
                           <td>{row.available}</td>
                           <td>{row.quantity}</td>
+
                           <td>
                             <TextField
                               size="small"
@@ -284,6 +414,7 @@ export default function MixingPlanDialog() {
                               }
                             />
                           </td>
+
                           <td>
                             <span className="mix-plan-hu">
                               {row.destinationHU}
@@ -311,28 +442,45 @@ export default function MixingPlanDialog() {
           <Button onClick={closeDialog} disabled={busy}>
             Close
           </Button>
+
           <Button onClick={generate} disabled={busy}>
-            Reset from stock
+            Generate from current stock
           </Button>
-          <Button
-            variant="outlined"
-            onClick={checkPlan}
-            disabled={busy || !rows.some((row) => row.included)}
-          >
-            Preview selected moves
-          </Button>
-          <Button
-            variant="contained"
-            onClick={() => window.print()}
-            disabled={busy || !preview}
-          >
-            Print instructions
-          </Button>
+
+          {rows.length > 0 && (
+            <Button
+              variant="outlined"
+              onClick={checkPlan}
+              disabled={busy || !rows.some((row) => row.included)}
+            >
+              Preview selected moves
+            </Button>
+          )}
+
+          {preview?.previewTicket && !isSaved && (
+            <Button
+              variant="contained"
+              onClick={saveReviewedPlan}
+              disabled={busy}
+            >
+              Save plan
+            </Button>
+          )}
+
+          {isSaved && (
+            <Button
+              variant="contained"
+              onClick={() => window.print()}
+              disabled={busy}
+            >
+              Print / Reprint saved sheet
+            </Button>
+          )}
         </DialogActions>
       </Dialog>
 
       {open &&
-        preview &&
+        isSaved &&
         createPortal(
           <div className="mix-plan-print">
             <PlanSheet preview={preview} />
