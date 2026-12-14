@@ -65,19 +65,19 @@ const menuItems = [
     label: "HU-Out",
     path: "/hu-out",
     icon: LocalShippingIcon,
-    ready: false,
+    ready: true,
   },
   {
     label: "Stock Sent History",
     path: "/stock-history",
     icon: HistoryIcon,
-    ready: false,
+    ready: true,
   },
   {
     label: "Reports",
     path: "/reports",
     icon: AssessmentIcon,
-    ready: false,
+    ready: true,
   },
 ];
 

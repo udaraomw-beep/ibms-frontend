@@ -44,7 +44,7 @@ function PlanSheet({ preview }) {
 
       <p>
         Previewed {dateFormat.format(new Date(preview.generatedAt))}
-        {saved && (
+        {preview.savedAt && (
           <>
             {" · "}Saved {dateFormat.format(new Date(preview.savedAt))}
           </>
@@ -103,7 +103,7 @@ export default function MixingPlanDialog() {
   const [loaded, setLoaded] = useState(false);
 
   const lock = useRef(false);
-  const isSaved = preview?.planStatus === "SAVED";
+  const isSaved = ["SAVED", "COMPLETED"].includes(preview?.planStatus);
 
   async function run(action) {
     if (lock.current) return;
@@ -227,7 +227,7 @@ export default function MixingPlanDialog() {
   function showSavedPlan(saved, expectedId) {
     if (
       saved?.status !== "success" ||
-      saved.planStatus !== "SAVED" ||
+      !["SAVED", "COMPLETED"].includes(saved.planStatus) ||
       String(saved.planId).toLowerCase() !== expectedId.toLowerCase() ||
       !Array.isArray(saved.data) ||
       !saved.data.length ||
@@ -327,11 +327,16 @@ export default function MixingPlanDialog() {
             </Stack>
 
             {busy && <LinearProgress aria-label="Loading mixing plan" />}
-
             {error && <Alert severity="error">{error}</Alert>}
 
             {isSaved && (
-              <Alert severity="success">Saved plan · {preview.planId}</Alert>
+              <Alert severity="success">
+                {preview.planStatus === "COMPLETED"
+                  ? "Completed plan"
+                  : "Saved plan"}
+                {" · "}
+                {preview.planId}
+              </Alert>
             )}
 
             {loaded && rows.length === 0 && (

@@ -13,6 +13,12 @@ import HUMixing from "./pages/HUMixing.jsx";
 
 import Mergeable from "./pages/Mergeable.jsx";
 
+import HUOut from "./pages/HUOut.jsx";
+
+import StockSentHistory from "./pages/StockSentHistory.jsx";
+
+import Reports from "./pages/Reports.jsx";
+
 export default function App() {
   return (
     <Routes>
@@ -28,7 +34,14 @@ export default function App() {
 
         {/* Active Stock and HU-Mixing */}
         <Route path="hu-mixing" element={<HUMixing />} />
+
         <Route path="mergeable" element={<Mergeable />} />
+
+        <Route path="hu-out" element={<HUOut />} />
+
+        <Route path="stock-history" element={<StockSentHistory />} />
+
+        <Route path="reports" element={<Reports />} />
       </Route>
 
       {/* Unknown routes */}

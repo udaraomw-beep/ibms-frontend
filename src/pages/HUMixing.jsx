@@ -6,11 +6,10 @@ import StockQuickFilters from "../components/stock/StockQuickFilters.jsx";
 import StockFilterDrawer from "../components/stock/StockFilterDrawer.jsx";
 import MixingQuantityDialog from "../components/stock/MixingQuantityDialog.jsx";
 import MixingHistoryDialog from "../components/stock/MixingHistoryDialog.jsx";
+import ConfirmPackedDialog from "../components/stock/ConfirmPackedDialog.jsx";
 import StockTable from "../components/stock/StockTable.jsx";
 
 import { getStock, getStockFilters } from "../services/stock.service.js";
-
-import ConfirmPackedDialog from "../components/stock/ConfirmPackedDialog.jsx";
 
 function createDefaultFilters() {
   return {
@@ -114,7 +113,6 @@ export default function HUMixing() {
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [lastRefreshed, setLastRefreshed] = useState(null);
 
-  // Fit the stock workspace to the available screen height.
   useLayoutEffect(() => {
     function updateWorkspaceHeight() {
       const element = workspaceRef.current;
@@ -122,7 +120,6 @@ export default function HUMixing() {
 
       const rect = element.getBoundingClientRect();
       const parent = element.parentElement;
-
       const parentPaddingBottom = parent
         ? parseFloat(window.getComputedStyle(parent).paddingBottom) || 0
         : 0;
@@ -143,7 +140,6 @@ export default function HUMixing() {
     };
   }, []);
 
-  // Load the values available in quick and advanced filters.
   useEffect(() => {
     const controller = new AbortController();
 
@@ -173,7 +169,6 @@ export default function HUMixing() {
     return () => controller.abort();
   }, [optionsVersion]);
 
-  // Search as the operator types. Clearing the field restores the list.
   useEffect(() => {
     const normalizedSearch = searchText.trim();
 
@@ -199,7 +194,6 @@ export default function HUMixing() {
     return () => clearTimeout(timer);
   }, [searchText, appliedFilters.search]);
 
-  // Reload the stock list and summary when the query or refresh version changes.
   useEffect(() => {
     const controller = new AbortController();
 
@@ -376,7 +370,6 @@ export default function HUMixing() {
     setPage(1);
   }
 
-  // Used by both the Refresh button and a confirmed mixing transfer.
   function handleRefreshStock() {
     setRefreshVersion((previous) => previous + 1);
     setOptionsVersion((previous) => previous + 1);
@@ -455,8 +448,6 @@ export default function HUMixing() {
             gap: 1,
           }}
         >
-          <MixingQuantityDialog onSaved={handleRefreshStock} />
-          <MixingHistoryDialog />
           <MixingQuantityDialog onSaved={handleRefreshStock} />
           <ConfirmPackedDialog onCompleted={handleRefreshStock} />
           <MixingHistoryDialog />
