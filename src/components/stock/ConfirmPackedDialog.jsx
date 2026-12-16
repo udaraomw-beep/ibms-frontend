@@ -16,7 +16,6 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  TextField,
   Typography,
 } from "@mui/material";
 
@@ -24,7 +23,8 @@ import api from "../../services/api.js";
 
 export default function ConfirmPackedDialog({ onCompleted }) {
   const [open, setOpen] = useState(false);
-  const [id, setId] = useState("");
+  const [plans, setPlans] = useState([]);
+  const [selectedId, setSelectedId] = useState("");
   const [plan, setPlan] = useState(null);
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -49,30 +49,43 @@ export default function ConfirmPackedDialog({ onCompleted }) {
   }
 
   function openDialog() {
-    setId("");
-    setPlan(null);
-    setChecked(false);
-    setError("");
     setOpen(true);
+    showPlans();
   }
 
   function closeDialog() {
     if (!lock.current) setOpen(false);
   }
 
-  function loadPlan() {
+  function showPlans() {
+    return run(async () => {
+      setPlan(null);
+      setChecked(false);
+      setSelectedId("");
+      setPlans([]);
+
+      const response = await api.get("/mixing-plans/saved");
+
+      if (!Array.isArray(response.data?.data)) {
+        throw new Error("Could not read saved plans.");
+      }
+
+      setPlans(response.data.data);
+    });
+  }
+
+  function loadPlan(value) {
     return run(async () => {
       setChecked(false);
       setPlan(null);
-
-      const value = id.trim();
-      if (!value) throw new Error("Enter the Plan ID from the printed sheet.");
+      setSelectedId(value);
 
       const response = await api.get(
         `/mixing-plans/saved/${encodeURIComponent(value)}`,
       );
 
       const saved = response.data;
+
       if (
         saved?.status !== "success" ||
         String(saved.planId).toLowerCase() !== value.toLowerCase() ||
@@ -84,6 +97,7 @@ export default function ConfirmPackedDialog({ onCompleted }) {
       }
 
       setPlan(saved);
+
       if (saved.planStatus === "COMPLETED") onCompleted();
     });
   }
@@ -100,6 +114,7 @@ export default function ConfirmPackedDialog({ onCompleted }) {
         );
 
         const result = response.data;
+
         if (
           result?.status !== "success" ||
           result.planStatus !== "COMPLETED" ||
@@ -113,14 +128,15 @@ export default function ConfirmPackedDialog({ onCompleted }) {
           planStatus: "COMPLETED",
           completedAt: result.completedAt,
         }));
+
         setChecked(false);
         onCompleted();
       } catch (err) {
-        // Keep the same ID visible for a status lookup after any failure.
         setChecked(false);
         setPlan(null);
+
         throw new Error(
-          `${err.response?.data?.message || err.message} Open this Plan ID again to check its status.`,
+          `${err.response?.data?.message || err.message} Reopen the plan to check its status.`,
         );
       }
     });
@@ -129,7 +145,7 @@ export default function ConfirmPackedDialog({ onCompleted }) {
   return (
     <>
       <Button variant="contained" size="small" onClick={openDialog}>
-        Confirm packed
+        Saved plans
       </Button>
 
       <Dialog
@@ -139,41 +155,60 @@ export default function ConfirmPackedDialog({ onCompleted }) {
         maxWidth="md"
         aria-labelledby="confirm-packed-title"
       >
-        <DialogTitle id="confirm-packed-title">Confirm packed plan</DialogTitle>
+        <DialogTitle id="confirm-packed-title">
+          {plan
+            ? "Review packing instructions"
+            : "Saved plans awaiting packing"}
+        </DialogTitle>
 
         <DialogContent dividers>
           <Stack spacing={2}>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-              <TextField
-                autoFocus
-                fullWidth
-                size="small"
-                label="Plan ID from printed sheet"
-                value={id}
-                disabled={busy}
-                onChange={(event) => {
-                  setId(event.target.value);
-                  setPlan(null);
-                  setChecked(false);
-                  setError("");
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    loadPlan();
-                  }
-                }}
-              />
+            {!plan && !busy && (
+              <Stack spacing={1}>
+                {plans.map((item) => (
+                  <Stack
+                    key={item.planId}
+                    direction={{ xs: "column", sm: "row" }}
+                    justifyContent="space-between"
+                    spacing={1}
+                    sx={{ borderBottom: 1, borderColor: "divider", py: 1 }}
+                  >
+                    <div>
+                      <Typography fontWeight={700}>
+                        {new Date(item.savedAt).toLocaleString("en-GB", {
+                          timeZone: "Asia/Colombo",
+                        })}{" "}
+                        (Sri Lanka)
+                      </Typography>
 
-              <Button
-                variant="outlined"
-                onClick={loadPlan}
-                disabled={busy || !id.trim()}
-                sx={{ whiteSpace: "nowrap" }}
-              >
-                Open plan
-              </Button>
-            </Stack>
+                      <Typography variant="body2">
+                        {item.moves} moves · {item.pieces} pieces
+                      </Typography>
+
+                      <Typography variant="caption">
+                        Plan ID: {item.planId}
+                      </Typography>
+                    </div>
+
+                    <Button onClick={() => loadPlan(item.planId)}>
+                      Review plan
+                    </Button>
+                  </Stack>
+                ))}
+
+                {!plans.length && !error && (
+                  <Typography>
+                    No saved plans are waiting for packing.
+                  </Typography>
+                )}
+
+                {error && selectedId && (
+                  <Button onClick={() => loadPlan(selectedId)}>
+                    Reopen selected plan
+                  </Button>
+                )}
+              </Stack>
+            )}
 
             {busy && <LinearProgress aria-label="Checking plan" />}
             {error && <Alert severity="error">{error}</Alert>}
@@ -199,9 +234,10 @@ export default function ConfirmPackedDialog({ onCompleted }) {
                         <TableCell>Put into HU</TableCell>
                       </TableRow>
                     </TableHead>
+
                     <TableBody>
-                      {plan.data.map((row) => (
-                        <TableRow key={row.sourceHU}>
+                      {plan.data.map((row, index) => (
+                        <TableRow key={index}>
                           <TableCell>{row.sourceHU}</TableCell>
                           <TableCell>{row.sku}</TableCell>
                           <TableCell align="right">{row.quantity}</TableCell>
@@ -230,9 +266,14 @@ export default function ConfirmPackedDialog({ onCompleted }) {
         </DialogContent>
 
         <DialogActions>
+          <Button disabled={busy} onClick={showPlans}>
+            {plan ? "Back to saved plans" : "Refresh list"}
+          </Button>
+
           <Button disabled={busy} onClick={closeDialog}>
             Close
           </Button>
+
           {plan?.planStatus === "SAVED" && (
             <Button
               variant="contained"

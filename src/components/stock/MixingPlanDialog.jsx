@@ -73,7 +73,7 @@ function PlanSheet({ preview }) {
 
         <tbody>
           {preview.data.map((row, index) => (
-            <tr key={row.sourceHU}>
+            <tr key={index}>
               <td>{index + 1}</td>
               <td className="mix-plan-hu">{row.sourceHU}</td>
               <td>{row.po}</td>
@@ -133,7 +133,8 @@ export default function MixingPlanDialog() {
 
       setPreview(null);
       setRows(
-        body.data.map((row) => ({
+        body.data.map((row, moveIndex) => ({
+          moveIndex,
           ...row,
           included: true,
           editedQuantity: String(row.quantity),
@@ -158,13 +159,13 @@ export default function MixingPlanDialog() {
     setPreview(null);
   }
 
-  function editRow(sourceHU, patch) {
+  function editRow(moveIndex, patch) {
     setPreview(null);
     setError("");
 
     setRows((previous) =>
       previous.map((row) =>
-        row.sourceHU === sourceHU ? { ...row, ...patch } : row,
+        row.moveIndex === moveIndex ? { ...row, ...patch } : row,
       ),
     );
   }
@@ -327,15 +328,15 @@ export default function MixingPlanDialog() {
             </Stack>
 
             {busy && <LinearProgress aria-label="Loading mixing plan" />}
+
             {error && <Alert severity="error">{error}</Alert>}
 
             {isSaved && (
               <Alert severity="success">
                 {preview.planStatus === "COMPLETED"
                   ? "Completed plan"
-                  : "Saved plan"}
-                {" · "}
-                {preview.planId}
+                  : "Saved plan"}{" "}
+                · {preview.planId}
               </Alert>
             )}
 
@@ -370,7 +371,7 @@ export default function MixingPlanDialog() {
 
                     <tbody>
                       {rows.map((row) => (
-                        <tr key={row.sourceHU}>
+                        <tr key={row.moveIndex}>
                           <td>
                             <Checkbox
                               size="small"
@@ -382,7 +383,7 @@ export default function MixingPlanDialog() {
                                 },
                               }}
                               onChange={(event) =>
-                                editRow(row.sourceHU, {
+                                editRow(row.moveIndex, {
                                   included: event.target.checked,
                                 })
                               }
@@ -413,7 +414,7 @@ export default function MixingPlanDialog() {
                                 },
                               }}
                               onChange={(event) =>
-                                editRow(row.sourceHU, {
+                                editRow(row.moveIndex, {
                                   editedQuantity: event.target.value,
                                 })
                               }

@@ -1,0 +1,106 @@
+.huout-print-root {
+  display: none;
+}
+
+.huout-sheet {
+  color: #172f40;
+  background: white;
+  font-family: Arial, sans-serif;
+}
+
+.huout-company {
+  font-size: 12px;
+  font-weight: 700;
+  color: #176e69;
+}
+
+.huout-sheet h2 {
+  margin: 5px 0;
+  font-size: 23px;
+}
+
+.huout-sheet header p {
+  margin: 0 0 12px;
+}
+
+.huout-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  padding: 10px 0;
+  margin-bottom: 10px;
+  border-top: 2px solid #16746f;
+  border-bottom: 1px solid #b8c7ce;
+}
+
+.huout-table-wrap {
+  overflow-x: auto;
+}
+
+.huout-sheet table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.huout-sheet th,
+.huout-sheet td {
+  padding: 6px 8px;
+  border: 1px solid #c8d2d8;
+  text-align: left;
+  vertical-align: top;
+}
+
+.huout-sheet thead th {
+  background: #173b59;
+  color: white;
+}
+
+.huout-sheet .huout-batch th {
+  background: #eaf1f4;
+  color: #173b59;
+}
+
+.huout-sheet .huout-carton-start td {
+  border-top: 1.5px solid #879ca8;
+}
+
+.huout-sheet .huout-id,
+.huout-sheet .num {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.huout-sheet .num {
+  text-align: right;
+}
+
+@media print {
+  .huout-print-root .huout-table-wrap {
+    overflow: visible;
+  }
+
+  .huout-print-root .huout-sheet {
+    color: black;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .huout-print-root table {
+    font-size: 9pt;
+  }
+
+  .huout-print-root th,
+  .huout-print-root td {
+    padding: 3px 5px;
+  }
+
+  .huout-print-root thead {
+    display: table-header-group;
+  }
+
+  .huout-print-root tbody,
+  .huout-print-root tr {
+    break-inside: avoid;
+  }
+}

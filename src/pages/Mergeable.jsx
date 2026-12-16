@@ -13,6 +13,7 @@ import {
 
 import api from "../services/api.js";
 import "./Mergeable.css";
+import ConfirmPackedDialog from "../components/stock/ConfirmPackedDialog.jsx";
 import MixingPlanDialog from "../components/stock/MixingPlanDialog.jsx";
 
 const numberFormat = new Intl.NumberFormat("en-US", {
@@ -93,12 +94,14 @@ function CartonTable({ rows }) {
                 aria-label="Paper check box"
               />
             </td>
+
             <td className="mergeable-hu">{row.hu}</td>
             <td>{row.desk || "—"}</td>
             <td>{row.brand || "—"}</td>
             <td>{row.segment || "—"}</td>
             <td>{row.shipping || "—"}</td>
             <td>{row.gsp || "—"}</td>
+
             <td>
               {row.contents.map((line) => (
                 <div
@@ -109,6 +112,7 @@ function CartonTable({ rows }) {
                 </div>
               ))}
             </td>
+
             <td className="mergeable-number">{row.quantity}</td>
             <td className="mergeable-number">
               {numberFormat.format(row.fill)}%
@@ -189,7 +193,6 @@ export default function Mergeable() {
 
   const cartons = report?.data ?? [];
 
-  // Keep the selected option visible even if it disappears after a refresh.
   const brands = filterOptions([brand, ...cartons.map((row) => row.brand)]);
   const desks = filterOptions([desk, ...cartons.map((row) => row.desk)]);
   const skus = filterOptions([
@@ -220,10 +223,13 @@ export default function Mergeable() {
   });
 
   const totalPieces = rows.reduce((sum, row) => sum + row.quantity, 0);
+
   const generated = report
     ? dateFormat.format(new Date(report.generatedAt))
     : "";
+
   const canPrint = Boolean(report && !loading && !error && rows.length);
+
   const filters = [
     brand && `Brand: ${brand}`,
     sku && `SKU: ${sku}`,
@@ -250,7 +256,10 @@ export default function Mergeable() {
           <Button variant="outlined" onClick={refreshReport} disabled={loading}>
             Refresh
           </Button>
+
           <MixingPlanDialog />
+          <ConfirmPackedDialog onCompleted={refreshReport} />
+
           <Button
             variant="contained"
             disabled={!canPrint}
@@ -268,24 +277,28 @@ export default function Mergeable() {
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
+
         <FilterSelect
           label="Brand"
           value={brand}
           options={brands}
           onChange={setBrand}
         />
+
         <FilterSelect
           label="SKU"
           value={sku}
           options={skus}
           onChange={setSku}
         />
+
         <FilterSelect
           label="Desk"
           value={desk}
           options={desks}
           onChange={setDesk}
         />
+
         <Button onClick={clearFilters}>Clear filters</Button>
       </Stack>
 
@@ -325,7 +338,9 @@ export default function Mergeable() {
         createPortal(
           <section className="mergeable-print-sheet">
             <h1>Omegaline IBMS — Daily pre-HU-Out check</h1>
+
             <p>Stock as of {generated} (Sri Lanka) · Fill range 85%–120%</p>
+
             <p>
               {rows.length} cartons · {totalPieces} pieces
               {filters ? ` · ${filters}` : " · All desks and brands"}

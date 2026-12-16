@@ -22,19 +22,13 @@ const BASE = "/hu-out";
 const huPattern = /^\d{20}$/;
 const numberFormat = new Intl.NumberFormat("en-GB");
 
-const scanLabels = {
-  ADDED: "Added",
+const finalResults = {
+  ADDED: "Carton added",
   ALREADY_QUEUED: "Already queued",
   ALREADY_SENT: "Already sent",
 };
 
-function parseScans(text) {
-  const entries = text.trim().split(/\s+/).filter(Boolean);
-  const unique = [...new Set(entries)];
-  return { unique, repeats: entries.length - unique.length };
-}
-
-function errorMessage(error) {
+function messageOf(error) {
   return (
     error.response?.data?.message ||
     error.message ||
@@ -42,227 +36,272 @@ function errorMessage(error) {
   );
 }
 
-async function getQueue(signal) {
-  const { data } = await api.get(`${BASE}/queue`, { signal });
-
-  if (data?.status !== "success" || !Array.isArray(data.data)) {
-    throw new Error("The server returned an invalid queue. Refresh again.");
+async function post(action, body) {
+  const response = await api.post(`${BASE}/${action}`, body);
+  if (response.data?.status !== "success" || !response.data.data) {
+    throw new Error("Incomplete HU-Out response. Refresh the queue.");
   }
-
-  return data.data;
-}
-
-async function postAction(action, body) {
-  const { data } = await api.post(`${BASE}/${action}`, body);
-
-  if (data?.status !== "success" || !data.data) {
-    throw new Error("The server response was incomplete. Refresh the queue.");
-  }
-
-  return data.data;
+  return response.data.data;
 }
 
 export default function HUOut() {
-  const [text, setText] = useState("");
+  const [input, setInput] = useState("");
+  const [current, setCurrent] = useState([]);
+  const [options, setOptions] = useState([]);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [paused, setPaused] = useState(false);
   const [queue, setQueue] = useState([]);
-  const [queueReady, setQueueReady] = useState(false);
-  const [busy, setBusy] = useState(true);
-  const [results, setResults] = useState([]);
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
-  const actionLock = useRef(false);
-  const scanRun = useRef(null);
+  const [history, setHistory] = useState([]);
 
-  const { unique, repeats } = parseScans(text);
-  const pieces = queue.reduce((total, row) => total + Number(row.pieces), 0);
+  const inputRef = useRef(null);
+  const pending = useRef([]);
+  const currentBox = useRef([]);
+  const choices = useRef([]);
+  const locked = useRef(false);
+  const stopped = useRef(false);
+  const mounted = useRef(false);
+  const queueReady = useRef(false);
+  const historyId = useRef(0);
 
-  useEffect(() => {
-    const controller = new AbortController();
+  const pieces = queue.reduce((sum, row) => sum + Number(row.pieces), 0);
+  const unfinished =
+    current.length > 0 || pendingCount > 0 || input.trim().length > 0;
 
-    getQueue(controller.signal)
-      .then((rows) => {
-        if (controller.signal.aborted) return;
-        setQueue(rows);
-        setQueueReady(true);
-      })
-      .catch((error) => {
-        if (controller.signal.aborted) return;
-        setNotice({ severity: "error", message: errorMessage(error) });
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setBusy(false);
-      });
+  function updateBox(labels, destinations = []) {
+    currentBox.current = labels;
+    choices.current = destinations;
+    setCurrent(labels);
+    setOptions(destinations);
+  }
 
-    return () => {
-      controller.abort();
-      // Stop issuing further scans if the operator leaves this page.
-      if (scanRun.current) scanRun.current.stopped = true;
-    };
-  }, []);
+  function pause(value) {
+    stopped.current = value;
+    setPaused(value);
+  }
 
-  async function refreshQueue() {
+  function remember(result, detail) {
+    const entry = { id: ++historyId.current, result, detail };
+    setHistory((previous) => [entry, ...previous].slice(0, 100));
+  }
+
+  async function refreshQueue(signal) {
     try {
-      const rows = await getQueue();
-      setQueue(rows);
-      setQueueReady(true);
+      const response = await api.get(`${BASE}/queue`, { signal });
+      if (!mounted.current || signal?.aborted) return;
+
+      if (
+        response.data?.status !== "success" ||
+        !Array.isArray(response.data.data)
+      ) {
+        throw new Error("Invalid queue response.");
+      }
+
+      setQueue(response.data.data);
+      queueReady.current = true;
+      setReady(true);
     } catch (error) {
-      setQueueReady(false);
+      if (!mounted.current || signal?.aborted) return;
+      queueReady.current = false;
+      setReady(false);
       throw error;
     }
   }
 
-  async function runAction(work) {
-    if (actionLock.current) return;
+  useEffect(() => {
+    mounted.current = true;
+    const controller = new AbortController();
 
-    actionLock.current = true;
-    setBusy(true);
-    setNotice(null);
+    refreshQueue(controller.signal).catch((error) => {
+      if (mounted.current && !controller.signal.aborted) {
+        setNotice({ severity: "error", message: messageOf(error) });
+      }
+    });
 
-    try {
-      await work();
-    } catch (error) {
-      setNotice({ severity: "error", message: errorMessage(error) });
-    } finally {
-      actionLock.current = false;
-      setBusy(false);
+    return () => {
+      mounted.current = false;
+      controller.abort();
+    };
+  }, []);
+
+  function acceptResponse(row, labels) {
+    if (row.scan_result === "WAITING") {
+      updateBox(labels, row.completeOptions || []);
+      setNotice({ severity: "info", message: row.message });
+      return false;
     }
+
+    const result = finalResults[row.scan_result];
+    if (!result) {
+      throw new Error("Unexpected scan response. Refresh and retry.");
+    }
+
+    const detail = `${labels.join(" / ")} · ${row.message || result}`;
+    remember(result, detail);
+    updateBox([]);
+    setNotice({
+      severity: row.scan_result === "ADDED" ? "success" : "info",
+      message: `${result}. ${row.message || ""}`.trim(),
+    });
+    return true;
   }
 
-  async function addScans() {
-    const list = unique;
-    if (!list.length) return;
+  async function processScans(chosenHU = null) {
+    if (locked.current || !queueReady.current || stopped.current) return;
 
-    await runAction(async () => {
-      const run = { stopped: false };
-      scanRun.current = run;
+    locked.current = true;
+    setBusy(true);
+    let queueChanged = false;
 
-      const scanResults = [];
-      let index = 0;
-      let interruption = "";
+    try {
+      if (chosenHU) {
+        const labels = currentBox.current;
+        const row = await post("resolve", { labels, chosenHU });
+        if (!mounted.current) return;
+        queueChanged = acceptResponse(row, labels);
+      }
 
-      setResults([]);
-
-      for (; index < list.length; index += 1) {
-        if (run.stopped) return;
-
-        const hu = list[index];
+      while (pending.current.length && mounted.current) {
+        const hu = pending.current[0];
 
         if (!huPattern.test(hu)) {
-          scanResults.push({
-            hu,
-            result: "Skipped",
-            reason: "HU must contain exactly 20 digits.",
-          });
-          continue;
+          throw new Error(`"${hu}" must contain exactly 20 digits.`);
         }
 
-        try {
-          const row = await postAction("scan", { hu });
-          const label = scanLabels[row.scan_result];
+        if (currentBox.current.includes(hu)) {
+          setNotice({
+            severity: "info",
+            message:
+              "Sticker already scanned on this box. Scan the next sticker.",
+          });
+        } else {
+          const labels = [...currentBox.current, hu];
+          const row = await post("resolve", { labels });
+          if (!mounted.current) return;
+          if (acceptResponse(row, labels)) queueChanged = true;
+        }
 
-          if (!label) {
-            throw new Error(
-              "Unexpected scan response. Check that migration 012 is installed, then refresh.",
-            );
-          }
+        // Remove a sticker only after its result is known.
+        pending.current.shift();
+        setPendingCount(pending.current.length);
 
-          scanResults.push({ hu, result: label, reason: row.message });
-        } catch (error) {
-          const code = Number(error.response?.data?.code);
-
-          // These errors apply only to this barcode.
-          if ([54003, 54004, 54005].includes(code)) {
-            scanResults.push({
-              hu,
-              result: "Skipped",
-              reason: errorMessage(error),
-            });
-            continue;
-          }
-
-          // Keep this barcode when its outcome is uncertain.
-          interruption = errorMessage(error);
+        // An exact match and a larger possible carton both exist.
+        // Keep later scans buffered until the operator resolves the boundary.
+        if (choices.current.length && pending.current.length) {
+          pause(true);
           break;
         }
       }
-
-      if (run.stopped) return;
-      scanRun.current = null;
-
-      const remaining = list.slice(index);
-      setText(remaining.join("\n"));
-      setResults(scanResults);
-
-      const added = scanResults.filter((row) => row.result === "Added").length;
-      const skipped = scanResults.filter(
-        (row) => row.result === "Skipped",
-      ).length;
-      const alreadyProcessed = scanResults.length - added - skipped;
-
-      setNotice(
-        interruption
-          ? {
-              severity: "warning",
-              message: `${interruption} ${remaining.length} entries kept for review.`,
-            }
-          : {
-              severity: skipped ? "warning" : "success",
-              message:
-                `${added} added · ${alreadyProcessed} already queued or sent` +
-                ` · ${skipped} skipped.`,
-            },
-      );
-
-      await refreshQueue();
-    });
-  }
-
-  async function sendStock() {
-    if (!queueReady || !queue.length) return;
-
-    const batchId = queue[0].batch_id;
-    const expectedCount = queue.length;
-
-    await runAction(async () => {
-      try {
-        const row = await postAction("send", { batchId, expectedCount });
-
-        setNotice({
-          severity: "success",
-          message: `${row.message} ${row.carton_count} cartons · Batch ${row.batch_id}.`,
-        });
-      } finally {
-        await refreshQueue();
+    } catch (error) {
+      if (mounted.current) {
+        pause(true);
+        const message = messageOf(error);
+        remember("Review", message);
+        setNotice({ severity: "warning", message });
       }
-    });
-  }
-
-  async function returnHU(row) {
-    await runAction(async () => {
-      try {
-        const result = await postAction("return", {
-          hu: row.handling_unit_id,
-          batchId: row.batch_id,
-          queueEntryId: row.queue_entry_id,
-        });
-
-        setNotice({
-          severity: "success",
-          message:
-            result.message ||
-            `Returned ${row.handling_unit_id} to active stock.`,
-        });
-      } finally {
-        await refreshQueue();
+    } finally {
+      if (mounted.current && queueChanged) {
+        try {
+          await refreshQueue();
+        } catch (error) {
+          setNotice({ severity: "error", message: messageOf(error) });
+        }
       }
-    });
+
+      locked.current = false;
+      if (mounted.current) {
+        setBusy(false);
+        inputRef.current?.focus();
+
+        // A scanner can deliver another label during the queue refresh.
+        if (
+          pending.current.length &&
+          !stopped.current &&
+          queueReady.current &&
+          !choices.current.length
+        ) {
+          void processScans();
+        }
+      }
+    }
   }
 
-  function removeTypedHU(hu) {
-    const kept = text
-      .trim()
-      .split(/\s+/)
-      .filter((entry) => entry !== hu);
-    setText(kept.join("\n"));
+  function enqueue(raw) {
+    const entries = raw.trim().split(/\s+/).filter(Boolean);
+    if (!entries.length) return;
+
+    pending.current.push(...entries);
+    setPendingCount(pending.current.length);
+    setInput("");
+
+    if (!stopped.current) void processScans();
+  }
+
+  function resume(chosenHU = null) {
+    pause(false);
+    void processScans(chosenHU);
+  }
+
+  function discardNext() {
+    if (locked.current || !pending.current.length) return;
+    pending.current.shift();
+    setPendingCount(pending.current.length);
+    pause(false);
+    setNotice({
+      severity: "info",
+      message: "Sticker removed from the waiting list.",
+    });
+    if (pending.current.length && !choices.current.length) void processScans();
+    inputRef.current?.focus();
+  }
+
+  function clearUnfinished() {
+    if (locked.current) return;
+    pending.current = [];
+    setPendingCount(0);
+    setInput("");
+    updateBox([]);
+    pause(false);
+    setNotice({ severity: "info", message: "Ready to scan a new box." });
+    inputRef.current?.focus();
+  }
+
+  async function queueAction(action, body) {
+    if (locked.current) return;
+    locked.current = true;
+    setBusy(true);
+
+    try {
+      if (action) {
+        const row = await post(action, body);
+        if (!mounted.current) return;
+        setNotice({ severity: "success", message: row.message });
+      }
+    } catch (error) {
+      if (mounted.current) {
+        setNotice({ severity: "error", message: messageOf(error) });
+      }
+    } finally {
+      try {
+        if (mounted.current) await refreshQueue();
+      } catch (error) {
+        setNotice({ severity: "error", message: messageOf(error) });
+      }
+      locked.current = false;
+      if (mounted.current) {
+        setBusy(false);
+        inputRef.current?.focus();
+        if (
+          pending.current.length &&
+          !stopped.current &&
+          !choices.current.length
+        ) {
+          void processScans();
+        }
+      }
+    }
   }
 
   return (
@@ -274,82 +313,113 @@ export default function HUOut() {
       <Paper variant="outlined" sx={{ p: 2 }}>
         <Stack spacing={1.25}>
           <TextField
-            label="HU numbers"
-            placeholder="Scan each HU on a new line or paste a list from Excel"
-            multiline
-            minRows={3}
-            maxRows={8}
+            autoFocus
             fullWidth
-            value={text}
-            disabled={busy}
-            onChange={(event) => setText(event.target.value)}
-            helperText="Click Add scanned HUs to queue the cartons. Click Send to stock when the batch is ready."
-            slotProps={{ inputLabel: { shrink: true } }}
+            inputRef={inputRef}
+            label="Scan HU sticker"
+            helperText="Scan all stickers on one box in any order. When Carton added appears, start the next box."
+            value={input}
+            disabled={!ready}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                enqueue(
+                  event.currentTarget.querySelector("input")?.value ?? input,
+                );
+              }
+            }}
+            onPaste={(event) => {
+              const pasted = event.clipboardData.getData("text");
+              if (/\s/.test(pasted.trim())) {
+                event.preventDefault();
+                enqueue(pasted);
+              }
+            }}
           />
 
-          <Typography variant="body2">
-            {unique.length} unique entries · {repeats} repeated entries
-          </Typography>
-
-          {unique.length > 0 && (
-            <TableContainer sx={{ maxHeight: 185 }}>
-              <Table size="small" stickyHeader aria-label="HUs to submit">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>HU to submit</TableCell>
-                    <TableCell>Barcode check</TableCell>
-                    <TableCell align="right">Action</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {unique.map((hu) => (
-                    <TableRow key={hu}>
-                      <TableCell>{hu}</TableCell>
-                      <TableCell>
-                        {huPattern.test(hu) ? "20 digits" : "Invalid barcode"}
-                      </TableCell>
-                      <TableCell align="right">
-                        <Button
-                          size="small"
-                          disabled={busy}
-                          onClick={() => removeTypedHU(hu)}
-                        >
-                          Remove
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          )}
-
-          <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1}>
-            <Button
-              variant="contained"
-              onClick={addScans}
-              disabled={busy || !queueReady || !unique.length}
-            >
-              Add scanned HUs
-            </Button>
-
+          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
             <Button
               variant="outlined"
-              disabled={busy || !repeats}
-              onClick={() => setText(unique.join("\n"))}
+              disabled={!ready || !input.trim()}
+              onClick={() => enqueue(input)}
             >
-              Remove duplicates
+              Read sticker
             </Button>
 
-            <Button disabled={busy || !text} onClick={() => setText("")}>
-              Clear typed list
-            </Button>
+            {(current.length > 0 || pendingCount > 0 || paused) && (
+              <Button disabled={busy} onClick={clearUnfinished}>
+                Clear unfinished scans
+              </Button>
+            )}
           </Stack>
+
+          {current.length > 0 && (
+            <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
+              Current box · {current.join(" / ")}
+            </Typography>
+          )}
+
+          {pendingCount > 0 && (
+            <Typography variant="body2">
+              Waiting stickers · {pendingCount}
+              {paused && ` · Next: ${pending.current[0]}`}
+            </Typography>
+          )}
+
+          {options.length > 0 && (
+            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+              {options.map((hu) => (
+                <Button
+                  key={hu}
+                  variant="outlined"
+                  disabled={busy || !ready}
+                  onClick={() => resume(hu)}
+                >
+                  Finish box {hu}
+                </Button>
+              ))}
+            </Stack>
+          )}
+
+          {paused && pendingCount > 0 && (
+            <Stack direction="row" spacing={1}>
+              <Button disabled={busy || !ready} onClick={() => resume()}>
+                Read next waiting sticker
+              </Button>
+              <Button disabled={busy} onClick={discardNext}>
+                Remove next sticker
+              </Button>
+            </Stack>
+          )}
         </Stack>
       </Paper>
 
-      {busy && <LinearProgress aria-label="Updating HU-Out" />}
+      {busy && <LinearProgress aria-label="Processing HU-Out" />}
       {notice && <Alert severity={notice.severity}>{notice.message}</Alert>}
+
+      {history.length > 0 && (
+        <Paper component="details" variant="outlined" sx={{ p: 1.5 }}>
+          <Typography
+            component="summary"
+            sx={{ cursor: "pointer", fontWeight: 700 }}
+          >
+            Last scan results ({history.length})
+          </Typography>
+          <TableContainer sx={{ maxHeight: 200 }}>
+            <Table size="small" aria-label="Last scan results">
+              <TableBody>
+                {history.map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell>{row.result}</TableCell>
+                    <TableCell>{row.detail}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Paper>
+      )}
 
       <Paper variant="outlined" sx={{ p: 2 }}>
         <Stack spacing={1.25}>
@@ -360,7 +430,7 @@ export default function HUOut() {
           >
             <Typography variant="subtitle1" fontWeight={700}>
               Outgoing queue
-              {queueReady &&
+              {ready &&
                 ` · ${numberFormat.format(queue.length)} cartons · ${numberFormat.format(pieces)} pieces`}
             </Typography>
 
@@ -369,15 +439,20 @@ export default function HUOut() {
             <Button
               variant="outlined"
               disabled={busy}
-              onClick={() => runAction(refreshQueue)}
+              onClick={() => queueAction(null)}
             >
               Refresh queue
             </Button>
 
             <Button
               variant="contained"
-              disabled={busy || !queueReady || !queue.length}
-              onClick={sendStock}
+              disabled={busy || !ready || !queue.length || unfinished || paused}
+              onClick={() =>
+                queueAction("send", {
+                  batchId: queue[0].batch_id,
+                  expectedCount: queue.length,
+                })
+              }
             >
               Send to stock
             </Button>
@@ -387,14 +462,13 @@ export default function HUOut() {
             <Table size="small" stickyHeader aria-label="Outgoing queue">
               <TableHead>
                 <TableRow>
-                  <TableCell>HU number</TableCell>
+                  <TableCell>Carton HU</TableCell>
                   <TableCell>Desk</TableCell>
                   <TableCell align="right">Pieces</TableCell>
                   <TableCell align="right">Fill</TableCell>
                   <TableCell align="right">Action</TableCell>
                 </TableRow>
               </TableHead>
-
               <TableBody>
                 {queue.map((row) => (
                   <TableRow key={row.queue_entry_id}>
@@ -409,10 +483,16 @@ export default function HUOut() {
                     </TableCell>
                     <TableCell align="right">
                       <Button
-                        color="warning"
                         size="small"
-                        disabled={busy || !queueReady}
-                        onClick={() => returnHU(row)}
+                        color="warning"
+                        disabled={busy || !ready || unfinished || paused}
+                        onClick={() =>
+                          queueAction("return", {
+                            hu: row.handling_unit_id,
+                            batchId: row.batch_id,
+                            queueEntryId: row.queue_entry_id,
+                          })
+                        }
                       >
                         Return to active stock
                       </Button>
@@ -420,7 +500,7 @@ export default function HUOut() {
                   </TableRow>
                 ))}
 
-                {queueReady && !queue.length && (
+                {ready && !queue.length && (
                   <TableRow>
                     <TableCell colSpan={5}>
                       The outgoing queue is empty.
@@ -432,51 +512,6 @@ export default function HUOut() {
           </TableContainer>
         </Stack>
       </Paper>
-
-      {results.length > 0 && (
-        <Paper component="details" variant="outlined">
-          <Box
-            component="summary"
-            sx={{
-              px: 2,
-              py: 1,
-              cursor: "pointer",
-              fontSize: "0.875rem",
-              fontWeight: 600,
-              color: "text.primary",
-              "&::marker": { color: "primary.main" },
-              "&:focus-visible": {
-                outline: "2px solid",
-                outlineColor: "primary.main",
-                outlineOffset: -2,
-              },
-            }}
-          >
-            Last scan results ({numberFormat.format(results.length)})
-          </Box>
-
-          <TableContainer sx={{ maxHeight: 220 }}>
-            <Table size="small" stickyHeader aria-label="Last scan results">
-              <TableHead>
-                <TableRow>
-                  <TableCell>HU number</TableCell>
-                  <TableCell>Result</TableCell>
-                  <TableCell>Reason</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {results.map((row) => (
-                  <TableRow key={row.hu} hover>
-                    <TableCell>{row.hu}</TableCell>
-                    <TableCell>{row.result}</TableCell>
-                    <TableCell>{row.reason}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Paper>
-      )}
     </Stack>
   );
 }

@@ -19,6 +19,10 @@ import {
 
 import api from "../services/api.js";
 
+import SentCartonContents from "./SentCartonContents.jsx";
+
+import DailyHUOutReport from "./DailyHUOutReport.jsx";
+
 const sentTimeFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Colombo",
   day: "2-digit",
@@ -31,6 +35,8 @@ const sentTimeFormat = new Intl.DateTimeFormat("en-GB", {
 });
 
 function formatSentTime(value) {
+  if (value == null || value === "") return "—";
+
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "—" : sentTimeFormat.format(date);
 }
@@ -47,7 +53,6 @@ export default function StockSentHistory() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Search while typing. Clearing the field restores all sent HUs.
   useEffect(() => {
     const search = searchText.trim();
 
@@ -55,7 +60,11 @@ export default function StockSentHistory() {
 
     const timer = setTimeout(
       () => {
-        setQuery((previous) => ({ ...previous, search, page: 1 }));
+        setQuery((previous) => ({
+          ...previous,
+          search,
+          page: 1,
+        }));
       },
       search ? 250 : 0,
     );
@@ -79,6 +88,7 @@ export default function StockSentHistory() {
         if (controller.signal.aborted) return;
 
         const body = response.data;
+
         if (
           body?.status !== "success" ||
           !Array.isArray(body.data) ||
@@ -116,11 +126,37 @@ export default function StockSentHistory() {
     setRefreshVersion((previous) => previous + 1);
   }
 
+  function changePage(_, nextPage) {
+    setQuery((previous) => ({
+      ...previous,
+      page: nextPage + 1,
+    }));
+  }
+
+  function changeRowsPerPage(event) {
+    const limit = Number(event.target.value);
+
+    setQuery((previous) => ({
+      ...previous,
+      limit,
+      page: 1,
+    }));
+  }
+
   return (
     <Stack spacing={1.5} sx={{ minWidth: 0 }}>
-      <Typography variant="h5" fontWeight={700}>
-        Stock Sent History
-      </Typography>
+      <Stack
+        direction={{ xs: "column", sm: "row" }}
+        alignItems={{ xs: "stretch", sm: "center" }}
+        justifyContent="space-between"
+        spacing={1}
+      >
+        <Typography variant="h5" fontWeight={700}>
+          Stock Sent History
+        </Typography>
+
+        <DailyHUOutReport />
+      </Stack>
 
       <Paper variant="outlined" sx={{ p: 1.5 }}>
         <Stack
@@ -132,7 +168,7 @@ export default function StockSentHistory() {
             fullWidth
             size="small"
             label="Search sent stock"
-            placeholder="Enter an HU number or batch ID"
+            placeholder="Enter a carton HU number or batch ID"
             value={searchText}
             onChange={(event) => setSearchText(event.target.value)}
             slotProps={{ htmlInput: { maxLength: 100 } }}
@@ -169,14 +205,14 @@ export default function StockSentHistory() {
         <Box sx={{ px: 1.5, py: 1 }}>
           <Typography variant="body2" aria-live="polite">
             {pending
-              ? "Loading shipment history…"
+              ? "Loading sent stock…"
               : summary
-                ? `${summary.totalHUs} sent HUs · ${summary.totalBatches} batches · ${summary.totalPieces} pieces`
-                : "Shipment history unavailable"}
+                ? `${summary.totalHUs} sent cartons · ${summary.totalBatches} batches · ${summary.totalPieces} pieces`
+                : "Stock sent history unavailable"}
           </Typography>
         </Box>
 
-        {pending && <LinearProgress />}
+        {pending && <LinearProgress aria-label="Loading sent stock" />}
 
         <TableContainer sx={{ maxHeight: "60vh" }}>
           <Table size="small" stickyHeader aria-label="Stock sent history">
@@ -191,7 +227,7 @@ export default function StockSentHistory() {
                   },
                 }}
               >
-                <TableCell>HU number</TableCell>
+                <TableCell>Carton HU number</TableCell>
                 <TableCell>Batch ID</TableCell>
                 <TableCell align="right">Pieces</TableCell>
                 <TableCell>Sent date and time (Sri Lanka)</TableCell>
@@ -201,14 +237,23 @@ export default function StockSentHistory() {
             <TableBody>
               {!pending &&
                 rows.map((row) => (
-                  <TableRow key={row.handling_unit_id} hover>
+                  <TableRow
+                    key={`${row.batch_id}-${row.handling_unit_id}`}
+                    hover
+                  >
                     <TableCell sx={{ whiteSpace: "nowrap" }}>
-                      {row.handling_unit_id}
+                      <SentCartonContents
+                        hu={row.handling_unit_id}
+                        batchId={row.batch_id}
+                      />
                     </TableCell>
+
                     <TableCell sx={{ whiteSpace: "nowrap" }}>
                       {row.batch_id}
                     </TableCell>
+
                     <TableCell align="right">{row.pieces}</TableCell>
+
                     <TableCell sx={{ whiteSpace: "nowrap" }}>
                       {formatSentTime(row.sent_at)}
                     </TableCell>
@@ -219,7 +264,7 @@ export default function StockSentHistory() {
                 <TableRow>
                   <TableCell colSpan={4} align="center" sx={{ py: 3 }}>
                     {query.search
-                      ? "No sent HUs match this search."
+                      ? "No sent cartons match this search."
                       : "No stock has been sent yet."}
                   </TableCell>
                 </TableRow>
@@ -236,16 +281,8 @@ export default function StockSentHistory() {
             rowsPerPage={query.limit}
             rowsPerPageOptions={[10, 25, 50, 100]}
             disabled={pending}
-            onPageChange={(_, nextPage) =>
-              setQuery((previous) => ({ ...previous, page: nextPage + 1 }))
-            }
-            onRowsPerPageChange={(event) =>
-              setQuery((previous) => ({
-                ...previous,
-                limit: Number(event.target.value),
-                page: 1,
-              }))
-            }
+            onPageChange={changePage}
+            onRowsPerPageChange={changeRowsPerPage}
           />
         )}
       </Paper>
