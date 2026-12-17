@@ -3,11 +3,11 @@ import {
   Alert,
   Box,
   Button,
-  Checkbox,
-  FormControlLabel,
   LinearProgress,
   Paper,
   Stack,
+  Tab,
+  Tabs,
   Table,
   TableBody,
   TableCell,
@@ -19,21 +19,13 @@ import {
 } from "@mui/material";
 
 import api from "../services/api.js";
-import DailyShipmentChart from "./DailyShipmentChart.jsx";
+import DailyReports from "./DailyReports.jsx";
+import ShipmentCharts from "./ShipmentCharts.jsx";
 
-const numberFormat = new Intl.NumberFormat("en-GB");
+const reportNames = ["Daily HU-Out", "Dispatch & fill", "SKU mixing"];
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
-const monthFormat = new Intl.DateTimeFormat("en-GB", {
-  month: "long",
-  year: "numeric",
-  timeZone: "UTC",
+const numberFormat = new Intl.NumberFormat("en-GB", {
+  maximumFractionDigits: 1,
 });
 
 function currentSriLankaMonth() {
@@ -49,31 +41,18 @@ function currentSriLankaMonth() {
   return `${year}-${month}`;
 }
 
-function displayDate(value) {
-  return dateFormat.format(new Date(`${value}T00:00:00Z`));
-}
-
-const reportStyles = `
-  .ibms-report-print-heading {
-    display: none;
-  }
-
+const printStyles = `
   @media print {
     @page {
       size: A4 landscape;
       margin: 12mm;
     }
 
-    /* Follow the report through the app layout and hide sibling panels. */
-    body *:has(#ibms-monthly-report) > :not(:has(#ibms-monthly-report)):not(#ibms-monthly-report),
-    body > :not(:has(#ibms-monthly-report)):not(#ibms-monthly-report) {
+    body *:has(#shipment-report) > :not(:has(#shipment-report)):not(#shipment-report) {
       display: none !important;
     }
 
-    html,
-    body,
-    body *:has(#ibms-monthly-report),
-    #ibms-monthly-report {
+    html, body, body *:has(#shipment-report), #shipment-report {
       display: block !important;
       position: static !important;
       width: auto !important;
@@ -86,333 +65,359 @@ const reportStyles = `
       margin: 0 !important;
       padding: 0 !important;
       transform: none !important;
-      background: white !important;
+      box-shadow: none !important;
     }
 
-    #ibms-monthly-report {
-      color: #111;
-      print-color-adjust: exact;
-      -webkit-print-color-adjust: exact;
-    }
-
-    #ibms-monthly-report .ibms-report-print-heading {
-      display: block;
-      margin-bottom: 4mm;
-    }
-
-    #ibms-monthly-report .ibms-report-panel {
-      margin: 0 0 3mm !important;
-      box-shadow: none;
-    }
-
-    /* Keep the chart and its title together. */
-    #ibms-monthly-report .ibms-report-chart {
-      break-inside: avoid;
-    }
-
-    /* The chart's caption identifies the active metric on paper. */
-    #ibms-monthly-report .ibms-report-chart .MuiToggleButtonGroup-root {
-      display: none !important;
-    }
-
-    /* Fit a 31-day chart across the printable page. */
-    #ibms-monthly-report .ibms-report-chart ol {
-      width: 100% !important;
-      min-width: 0 !important;
-      gap: 2px !important;
-    }
-
-    #ibms-monthly-report .ibms-report-chart li {
-      flex: 1 1 0 !important;
-      min-width: 0 !important;
-    }
-
-    #ibms-monthly-report .ibms-report-chart li .MuiTypography-caption {
-      font-size: 8pt;
-    }
-
-    /* Release the on-screen scroll area so every table row can print. */
-    #ibms-monthly-report .ibms-report-table-panel,
-    #ibms-monthly-report .MuiTableContainer-root {
-      display: block !important;
-      height: auto !important;
-      max-height: none !important;
+    #shipment-report .MuiTableContainer-root {
       overflow: visible !important;
     }
 
-    #ibms-monthly-report thead {
+    #shipment-report thead {
       display: table-header-group;
     }
 
-    #ibms-monthly-report tr {
+    #shipment-report tr {
       break-inside: avoid;
     }
 
-    #ibms-monthly-report th {
-      position: static !important;
-    }
-
-    #ibms-monthly-report th,
-    #ibms-monthly-report td {
-      padding: 3px 8px;
-      font-size: 9pt;
+    #shipment-report {
+      border: 0;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
     }
   }
 `;
 
-export default function Reports() {
-  const [month, setMonth] = useState(currentSriLankaMonth);
-  const [sentDaysOnly, setSentDaysOnly] = useState(false);
-  const [refreshVersion, setRefreshVersion] = useState(0);
-  const [report, setReport] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+function PercentCell({ value, scale = 100 }) {
+  return (
+    <TableCell align="right">
+      <Stack alignItems="flex-end" spacing={0.4}>
+        <span>{numberFormat.format(value)}%</span>
+        <Box
+          aria-hidden="true"
+          sx={{
+            width: 72,
+            height: 4,
+            bgcolor: "action.hover",
+            borderRadius: 1,
+            overflow: "hidden",
+          }}
+        >
+          <Box
+            sx={{
+              width: `${(value / scale) * 100}%`,
+              height: "100%",
+              bgcolor: "primary.main",
+            }}
+          />
+        </Box>
+      </Stack>
+    </TableCell>
+  );
+}
 
-  const validMonth = /^20\d{2}-(0[1-9]|1[0-2])$/.test(month);
+function DispatchTable({ rows, monthly }) {
+  const scale = rows.reduce(
+    (largest, row) => Math.max(largest, row.averageFill),
+    100,
+  );
 
-  useEffect(() => {
-    if (!validMonth) {
-      setReport(null);
-      setError("");
-      setLoading(false);
-      return;
-    }
+  return (
+    <Table size="small" aria-label="Dispatch and carton fill">
+      <TableHead>
+        <TableRow>
+          <TableCell>{monthly ? "Dispatch day" : "Dispatch month"}</TableCell>
+          <TableCell>Shipping mode</TableCell>
+          <TableCell align="right">Sent cartons</TableCell>
+          <TableCell align="right">Pieces</TableCell>
+          <TableCell align="right">Average fill</TableCell>
+        </TableRow>
+      </TableHead>
 
-    const controller = new AbortController();
+      <TableBody>
+        {rows.map((row) => (
+          <TableRow key={`${row.period}/${row.mode}`} hover>
+            <TableCell>{row.period}</TableCell>
+            <TableCell>{row.mode}</TableCell>
+            <TableCell align="right">
+              {numberFormat.format(row.cartons)}
+            </TableCell>
+            <TableCell align="right">
+              {numberFormat.format(row.pieces)}
+            </TableCell>
+            <PercentCell value={row.averageFill} scale={scale} />
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
 
-    async function loadReport() {
-      setLoading(true);
-      setError("");
-      setReport(null);
+function MixingTable({ rows }) {
+  const totalsByMode = new Map();
 
-      try {
-        const response = await api.get("/reports/daily-sent", {
-          params: { month },
-          signal: controller.signal,
-        });
-
-        if (controller.signal.aborted) return;
-
-        const body = response.data;
-
-        if (
-          body?.status !== "success" ||
-          body.month !== month ||
-          !body.totals ||
-          !Array.isArray(body.days)
-        ) {
-          throw new Error("The server returned an invalid daily report.");
-        }
-
-        setReport(body);
-      } catch (err) {
-        if (controller.signal.aborted) return;
-
-        setError(
-          err.response?.data?.message ||
-            err.message ||
-            "Could not load the daily sent report.",
-        );
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    }
-
-    loadReport();
-    return () => controller.abort();
-  }, [month, validMonth, refreshVersion]);
-
-  const currentReport = report?.month === month ? report : null;
-  const days = currentReport?.days ?? [];
-
-  const visibleDays = sentDaysOnly
-    ? days.filter((day) => day.cartons > 0)
-    : days;
-
-  const chartRows = visibleDays.map((day) => ({
-    dateLabel: displayDate(day.date),
-    dayLabel: day.date.slice(8, 10),
-    cartons: day.cartons,
-    batches: day.batches,
-    pieces: day.pieces,
-  }));
-
-  function refresh() {
-    setRefreshVersion((previous) => previous + 1);
+  for (const row of rows) {
+    const previous = totalsByMode.get(row.mode) ?? 0;
+    totalsByMode.set(row.mode, previous + row.cartons);
   }
 
   return (
+    <Table size="small" aria-label="Distinct SKUs per sent carton">
+      <TableHead>
+        <TableRow>
+          <TableCell>Shipping mode</TableCell>
+          <TableCell>Distinct SKUs per carton</TableCell>
+          <TableCell align="right">Sent cartons</TableCell>
+          <TableCell align="right">Share within mode</TableCell>
+        </TableRow>
+      </TableHead>
+
+      <TableBody>
+        {rows.map((row) => {
+          const label = row.skuGroup === 5 ? "5+" : (row.skuGroup ?? "Unknown");
+          const share = (100 * row.cartons) / totalsByMode.get(row.mode);
+
+          return (
+            <TableRow key={`${row.mode}/${label}`} hover>
+              <TableCell>{row.mode}</TableCell>
+              <TableCell>{label}</TableCell>
+              <TableCell align="right">
+                {numberFormat.format(row.cartons)}
+              </TableCell>
+              <PercentCell value={share} />
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
+  );
+}
+
+function ShipmentAnalysis({ tab }) {
+  const [month, setMonth] = useState(currentSriLankaMonth);
+  const [year, setYear] = useState(() => month.slice(0, 4));
+  const [range, setRange] = useState("month");
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [result, setResult] = useState(null);
+
+  const monthly = range === "month";
+  const period = monthly ? month : year;
+
+  const valid = monthly
+    ? /^20\d{2}-(0[1-9]|1[0-2])$/.test(period)
+    : /^20\d{2}$/.test(period);
+
+  useEffect(() => {
+    if (!valid) return;
+
+    const controller = new AbortController();
+
+    async function load() {
+      try {
+        const { data } = await api.get("/reports/shipment-analysis", {
+          params: { period },
+          signal: controller.signal,
+        });
+
+        if (
+          data?.status !== "success" ||
+          data.period !== period ||
+          !Array.isArray(data.dispatch) ||
+          !Array.isArray(data.mixing)
+        ) {
+          throw new Error("The server returned an invalid report.");
+        }
+
+        if (!controller.signal.aborted) {
+          setResult({ period, refreshVersion, data });
+        }
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setResult({
+            period,
+            refreshVersion,
+            error:
+              err.response?.data?.message ||
+              err.message ||
+              "Could not load report.",
+          });
+        }
+      }
+    }
+
+    load();
+    return () => controller.abort();
+  }, [period, valid, refreshVersion]);
+
+  const current =
+    valid &&
+    result?.period === period &&
+    result.refreshVersion === refreshVersion
+      ? result
+      : null;
+
+  const dispatch = current?.data?.dispatch ?? [];
+  const mixing = current?.data?.mixing ?? [];
+  const cartons = dispatch.reduce((total, row) => total + row.cartons, 0);
+  const pieces = dispatch.reduce((total, row) => total + row.pieces, 0);
+
+  return (
     <Stack spacing={1.5} sx={{ minWidth: 0 }}>
-      <style>{reportStyles}</style>
+      <style>{printStyles}</style>
 
-      <Typography variant="h5" fontWeight={700}>
-        Reports
-      </Typography>
-
-      <Paper variant="outlined" sx={{ p: 1.5 }}>
-        <Stack
-          direction={{ xs: "column", sm: "row" }}
-          spacing={2}
-          alignItems={{ xs: "stretch", sm: "center" }}
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: {
+            xs: "repeat(2, minmax(0, 1fr))",
+            md: "120px 190px max-content max-content",
+          },
+          alignItems: "center",
+          gap: "12px",
+          pt: "4px",
+          "& > .MuiFormControl-root": {
+            width: "100%",
+            minWidth: 0,
+          },
+          "& .MuiInputBase-root, & > .MuiButton-root": {
+            height: 40,
+          },
+          "& > .MuiButton-root": {
+            whiteSpace: "nowrap",
+            px: 2,
+          },
+        }}
+      >
+        <TextField
+          select
+          size="small"
+          label="View"
+          value={range}
+          onChange={(event) => setRange(event.target.value)}
+          slotProps={{ select: { native: true } }}
         >
+          <option value="month">Monthly</option>
+          <option value="year">Annual</option>
+        </TextField>
+
+        {monthly ? (
           <TextField
-            type="month"
-            label="Report month"
             size="small"
+            type="month"
+            label="Month"
             value={month}
             onChange={(event) => setMonth(event.target.value)}
-            error={!validMonth}
-            helperText={!validMonth ? "Select a month from 2000 to 2099." : ""}
-            slotProps={{
-              inputLabel: { shrink: true },
-              htmlInput: { min: "2000-01", max: "2099-12" },
-            }}
+            slotProps={{ inputLabel: { shrink: true } }}
           />
-
-          <FormControlLabel
-            control={
-              <Checkbox
-                size="small"
-                checked={sentDaysOnly}
-                onChange={(event) => setSentDaysOnly(event.target.checked)}
-              />
-            }
-            label="Only days with Send Stock"
+        ) : (
+          <TextField
+            size="small"
+            label="Year"
+            value={year}
+            onChange={(event) => setYear(event.target.value)}
+            slotProps={{ htmlInput: { maxLength: 4, inputMode: "numeric" } }}
           />
+        )}
 
-          <Box sx={{ flexGrow: 1 }} />
-
-          <Button
-            variant="outlined"
-            onClick={refresh}
-            disabled={loading || !validMonth}
-          >
-            Refresh
-          </Button>
-
-          <Button
-            variant="contained"
-            onClick={() => window.print()}
-            disabled={loading || !currentReport}
-          >
-            Print report
-          </Button>
-        </Stack>
-      </Paper>
-
-      {loading && <LinearProgress aria-label="Loading daily shipment report" />}
-
-      {error && (
-        <Alert
-          severity="error"
-          action={
-            <Button color="inherit" size="small" onClick={refresh}>
-              Retry
-            </Button>
-          }
+        <Button
+          variant="outlined"
+          disabled={!valid || !current}
+          onClick={() => setRefreshVersion((previous) => previous + 1)}
         >
-          {error}
-        </Alert>
-      )}
+          Refresh
+        </Button>
 
-      {currentReport && (
-        <Stack id="ibms-monthly-report" spacing={1.5} sx={{ minWidth: 0 }}>
-          <Box className="ibms-report-print-heading">
-            <Typography variant="overline">Omegaline | IBMS</Typography>
-            <Typography component="h1" variant="h5" fontWeight={700}>
-              Stock sent report —{" "}
-              {monthFormat.format(new Date(`${month}-01T00:00:00Z`))}
+        <Button
+          variant="contained"
+          disabled={cartons === 0}
+          onClick={() => window.print()}
+        >
+          Print report
+        </Button>
+      </Box>
+
+      <Paper id="shipment-report" variant="outlined" sx={{ p: 2, minWidth: 0 }}>
+        <Typography variant="h5" fontWeight={700}>
+          {reportNames[tab]} · {period}
+        </Typography>
+
+        {!valid ? (
+          <Alert severity="info" sx={{ mt: 2 }}>
+            Choose a valid month or year between 2000 and 2099.
+          </Alert>
+        ) : !current ? (
+          <LinearProgress sx={{ mt: 2 }} />
+        ) : current.error ? (
+          <Alert severity="error" sx={{ mt: 2 }}>
+            {current.error}
+          </Alert>
+        ) : cartons === 0 ? (
+          <Alert severity="info" sx={{ mt: 2 }}>
+            No cartons were sent during this period.
+          </Alert>
+        ) : (
+          <>
+            <Typography sx={{ my: 1.5 }}>
+              {numberFormat.format(cartons)} sent cartons ·{" "}
+              {numberFormat.format(pieces)} pieces
             </Typography>
-            <Typography variant="body2">
-              {sentDaysOnly ? "Only days with Send Stock" : "All calendar days"}
-              {" · "}Sri Lanka time
-            </Typography>
-          </Box>
 
-          <Paper
-            className="ibms-report-panel"
-            variant="outlined"
-            sx={{ px: 1.5, py: 1 }}
-          >
-            <Typography variant="body2">
-              <strong>Month total</strong>
-              {" · "}Cartons:{" "}
-              {numberFormat.format(currentReport.totals.cartons)}
-              {" · "}Batches:{" "}
-              {numberFormat.format(currentReport.totals.batches)}
-              {" · "}Pieces: {numberFormat.format(currentReport.totals.pieces)}
-            </Typography>
-          </Paper>
+            <ShipmentCharts
+              tab={tab}
+              dispatch={dispatch}
+              mixing={mixing}
+              period={period}
+              monthly={monthly}
+            />
 
-          <Box
-            className="ibms-report-panel ibms-report-chart"
-            sx={{ minWidth: 0 }}
-          >
-            <DailyShipmentChart rows={chartRows} />
-          </Box>
-
-          <Paper
-            className="ibms-report-panel ibms-report-table-panel"
-            variant="outlined"
-            sx={{ overflow: "hidden" }}
-          >
-            <Typography
-              variant="subtitle1"
-              fontWeight={700}
-              sx={{ px: 1.5, py: 1 }}
+            <TableContainer
+              sx={{
+                "& th": {
+                  bgcolor: "#173B59",
+                  color: "white",
+                  fontWeight: 700,
+                  whiteSpace: "nowrap",
+                },
+              }}
             >
-              Daily stock sent
-            </Typography>
-
-            <TableContainer sx={{ maxHeight: "60vh" }}>
-              <Table size="small" stickyHeader aria-label="Daily stock sent">
-                <TableHead>
-                  <TableRow
-                    sx={{
-                      "& th": {
-                        backgroundColor: "#173B59",
-                        color: "white",
-                        fontWeight: 700,
-                        whiteSpace: "nowrap",
-                      },
-                    }}
-                  >
-                    <TableCell>Sent date (Sri Lanka)</TableCell>
-                    <TableCell align="right">Cartons</TableCell>
-                    <TableCell align="right">Batches</TableCell>
-                    <TableCell align="right">Pieces</TableCell>
-                  </TableRow>
-                </TableHead>
-
-                <TableBody>
-                  {visibleDays.map((day) => (
-                    <TableRow key={day.date} hover>
-                      <TableCell>{displayDate(day.date)}</TableCell>
-                      <TableCell align="right">
-                        {numberFormat.format(day.cartons)}
-                      </TableCell>
-                      <TableCell align="right">
-                        {numberFormat.format(day.batches)}
-                      </TableCell>
-                      <TableCell align="right">
-                        {numberFormat.format(day.pieces)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-
-                  {visibleDays.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={4} align="center" sx={{ py: 3 }}>
-                        No Send Stock recorded for this month.
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
+              {tab === 1 ? (
+                <DispatchTable rows={dispatch} monthly={monthly} />
+              ) : (
+                <MixingTable rows={mixing} />
+              )}
             </TableContainer>
-          </Paper>
-        </Stack>
-      )}
+
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+              {tab === 1
+                ? "Dates use Sri Lanka time. Average fill counts each sent carton once. Shipping mode comes from the carton’s stock record."
+                : "Each sent carton belongs to one SKU group. Unknown means its saved SKU details are missing or incomplete."}
+            </Typography>
+          </>
+        )}
+      </Paper>
+    </Stack>
+  );
+}
+
+export default function Reports() {
+  const [tab, setTab] = useState(0);
+
+  return (
+    <Stack spacing={1.5} sx={{ minWidth: 0 }}>
+      <Tabs
+        value={tab}
+        onChange={(_, value) => setTab(value)}
+        variant="scrollable"
+        scrollButtons="auto"
+        aria-label="Shipment reports"
+        sx={{ borderBottom: 1, borderColor: "divider", displayPrint: "none" }}
+      >
+        {reportNames.map((name) => (
+          <Tab key={name} label={name} />
+        ))}
+      </Tabs>
+
+      {tab === 0 ? <DailyReports /> : <ShipmentAnalysis tab={tab} />}
     </Stack>
   );
 }

@@ -29,6 +29,7 @@ export default function ConfirmPackedDialog({ onCompleted }) {
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
   const lock = useRef(false);
 
   async function run(action) {
@@ -102,6 +103,48 @@ export default function ConfirmPackedDialog({ onCompleted }) {
     });
   }
 
+  function deletePlan(item) {
+    if (lock.current) return;
+
+    const confirmed = window.confirm(
+      [
+        "Delete this unpacked mixing plan?",
+        "",
+        `Plan ID: ${item.planId}`,
+        `${item.moves} moves · ${item.pieces} pieces`,
+        "",
+        "This permanently removes the saved packing instructions.",
+      ].join("\n"),
+    );
+
+    if (!confirmed) return;
+
+    return run(async () => {
+      const response = await api.delete(
+        `/mixing-plans/saved/${encodeURIComponent(item.planId)}`,
+      );
+
+      const result = response.data;
+
+      if (
+        result?.status !== "success" ||
+        String(result.planId).toLowerCase() !== item.planId.toLowerCase()
+      ) {
+        throw new Error(
+          "Could not verify the deletion. Click Refresh list to check the plan.",
+        );
+      }
+
+      setPlans((previous) =>
+        previous.filter((saved) => saved.planId !== item.planId),
+      );
+
+      if (selectedId === item.planId) {
+        setSelectedId("");
+      }
+    });
+  }
+
   function finishPacking() {
     return run(async () => {
       if (!checked || plan?.planStatus !== "SAVED") return;
@@ -169,9 +212,14 @@ export default function ConfirmPackedDialog({ onCompleted }) {
                   <Stack
                     key={item.planId}
                     direction={{ xs: "column", sm: "row" }}
-                    justifyContent="space-between"
-                    spacing={1}
-                    sx={{ borderBottom: 1, borderColor: "divider", py: 1 }}
+                    sx={{
+                      justifyContent: "space-between",
+                      alignItems: { xs: "flex-start", sm: "center" },
+                      gap: 1,
+                      py: 1,
+                      borderBottom: 1,
+                      borderColor: "divider",
+                    }}
                   >
                     <div>
                       <Typography fontWeight={700}>
@@ -190,9 +238,28 @@ export default function ConfirmPackedDialog({ onCompleted }) {
                       </Typography>
                     </div>
 
-                    <Button onClick={() => loadPlan(item.planId)}>
-                      Review plan
-                    </Button>
+                    <Stack
+                      direction="row"
+                      sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}
+                    >
+                      <Button
+                        size="small"
+                        disabled={busy}
+                        onClick={() => loadPlan(item.planId)}
+                      >
+                        Review plan
+                      </Button>
+
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color="error"
+                        disabled={busy}
+                        onClick={() => deletePlan(item)}
+                      >
+                        Delete plan
+                      </Button>
+                    </Stack>
                   </Stack>
                 ))}
 
@@ -210,7 +277,7 @@ export default function ConfirmPackedDialog({ onCompleted }) {
               </Stack>
             )}
 
-            {busy && <LinearProgress aria-label="Checking plan" />}
+            {busy && <LinearProgress aria-label="Processing plan request" />}
             {error && <Alert severity="error">{error}</Alert>}
 
             {plan && (

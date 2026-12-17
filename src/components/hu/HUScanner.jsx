@@ -1,20 +1,13 @@
-
+import { useEffect, useRef, useState } from "react";
 import {
-  useState,
-  useRef,
-  useEffect,
-} from "react";
-
-import {
-  Paper,
-  Box,
-  Typography,
-  TextField,
-  Button,
   Alert,
+  Box,
+  Button,
   InputAdornment,
+  Paper,
+  TextField,
+  Typography,
 } from "@mui/material";
-
 import QrCodeScannerIcon from "@mui/icons-material/QrCodeScanner";
 
 export default function HUScanner({
@@ -26,72 +19,82 @@ export default function HUScanner({
 }) {
   const [hu, setHu] = useState("");
   const [error, setError] = useState("");
-
   const inputRef = useRef(null);
 
-  // Automatically focus scanner
+  const batchFull = pendingCount >= maxBatchSize;
+  const canScan = enabled && !batchFull;
+
   useEffect(() => {
-    if (enabled) {
+    if (canScan) {
       inputRef.current?.focus();
     }
-  }, [enabled, focusVersion]);
+  }, [canScan, focusVersion]);
 
   function handleSubmit(event) {
     event.preventDefault();
 
-    if (!enabled) return;
+    const text = hu.trim();
+    if (!canScan || !text) return;
 
-    const value = hu.trim();
+    // Keep each HU as text to preserve all 20 digits and any leading zeros.
+    const numbers = text.split(/\s+/);
+    const invalid = numbers.find((number) => !/^\d{20}$/.test(number));
 
-    if (!/^\d{20}$/.test(value)) {
-      setError(
-        "Invalid HU. Expected a 20-digit HU number."
-      );
-
-      setHu("");
+    if (invalid) {
+      setError(`Check "${invalid}". Each HU must contain exactly 20 digits.`);
       inputRef.current?.focus();
       return;
     }
 
-    if (pendingCount >= maxBatchSize) {
-      setError(
-        `Maximum batch size is ${maxBatchSize} HUs.`
-      );
+    const remaining = [];
+    let firstIssue = "";
 
-      setHu("");
-      return;
+    for (const number of numbers) {
+      const result = onScan(number);
+
+      if (!result.success) {
+        remaining.push(number);
+
+        if (!firstIssue) {
+          firstIssue = `${number}: ${result.message}`;
+        }
+      }
     }
 
-    // Add HU to temporary list
-    // No backend request here
-    const result = onScan(value);
+    setHu(remaining.join("\n"));
 
-    if (!result.success) {
-      setError(result.message);
+    if (remaining.length > 0) {
+      const added = numbers.length - remaining.length;
+      setError(
+        `${added} added. ${remaining.length} left in the scan box. ${firstIssue}`,
+      );
     } else {
       setError("");
     }
 
-    // Prepare for next barcode
-    setHu("");
     inputRef.current?.focus();
+  }
+
+  function handleKeyDown(event) {
+    // A scanner sends Enter after a barcode. Shift+Enter adds a line manually.
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      handleSubmit(event);
+    }
   }
 
   return (
     <Paper sx={{ p: 3 }}>
-      <Typography
-        variant="h6"
-        gutterBottom
-      >
+      <Typography variant="h6" gutterBottom>
         Scan HU Barcodes
       </Typography>
 
-      <Typography
-        color="text.secondary"
-        sx={{ mb: 2 }}
-      >
-        Scan multiple HUs and register
-        them together when finished.
+      <Typography color="text.secondary" sx={{ mb: 2 }}>
+        Scan one HU and press Enter, or paste a list from Excel and click Add to
+        List.
       </Typography>
 
       <Box
@@ -99,24 +102,23 @@ export default function HUScanner({
         onSubmit={handleSubmit}
         sx={{
           display: "flex",
-          flexDirection: {
-            xs: "column",
-            sm: "row",
-          },
+          flexDirection: { xs: "column", sm: "row" },
+          alignItems: { xs: "stretch", sm: "flex-start" },
           gap: 2,
         }}
       >
         <TextField
           fullWidth
+          multiline
+          minRows={1}
+          maxRows={6}
           inputRef={inputRef}
-          label="HU Number"
-          placeholder="Waiting for next HU scan..."
+          label="HU numbers"
+          placeholder="Scan a barcode or paste one HU per line"
           value={hu}
-          disabled={
-            !enabled ||
-            pendingCount >= maxBatchSize
-          }
+          disabled={!canScan}
           autoComplete="off"
+          onKeyDown={handleKeyDown}
           onChange={(event) => {
             setHu(event.target.value);
             setError("");
@@ -133,43 +135,27 @@ export default function HUScanner({
         <Button
           variant="contained"
           type="submit"
-          disabled={
-            !enabled ||
-            !hu.trim() ||
-            pendingCount >= maxBatchSize
-          }
-          sx={{ minWidth: 130 }}
+          disabled={!canScan || !hu.trim()}
+          sx={{ minWidth: 130, minHeight: 56 }}
         >
           Add to List
         </Button>
       </Box>
 
       {error && (
-        <Alert
-          severity="error"
-          sx={{ mt: 2 }}
-        >
+        <Alert severity="error" sx={{ mt: 2 }}>
           {error}
         </Alert>
       )}
 
-      {pendingCount >= maxBatchSize ? (
-        <Alert
-          severity="warning"
-          sx={{ mt: 2 }}
-        >
-          Batch limit reached.
-          Register the current list before
-          scanning more HUs.
+      {batchFull ? (
+        <Alert severity="warning" sx={{ mt: 2 }}>
+          Batch limit reached. Register the current list before adding more HUs.
         </Alert>
       ) : (
         <Typography
           variant="body2"
-          color={
-            enabled
-              ? "success.main"
-              : "text.secondary"
-          }
+          color={enabled ? "success.main" : "text.secondary"}
           sx={{ mt: 2 }}
         >
           {enabled

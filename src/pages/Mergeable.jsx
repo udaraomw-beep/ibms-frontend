@@ -51,6 +51,7 @@ function FilterSelect({ label, value, options, onChange }) {
       sx={{ minWidth: 140 }}
     >
       <MenuItem value="">All</MenuItem>
+
       {options.map((option) => (
         <MenuItem key={option} value={option}>
           {option}
@@ -94,14 +95,12 @@ function CartonTable({ rows }) {
                 aria-label="Paper check box"
               />
             </td>
-
             <td className="mergeable-hu">{row.hu}</td>
             <td>{row.desk || "—"}</td>
             <td>{row.brand || "—"}</td>
             <td>{row.segment || "—"}</td>
             <td>{row.shipping || "—"}</td>
             <td>{row.gsp || "—"}</td>
-
             <td>
               {row.contents.map((line) => (
                 <div
@@ -112,7 +111,6 @@ function CartonTable({ rows }) {
                 </div>
               ))}
             </td>
-
             <td className="mergeable-number">{row.quantity}</td>
             <td className="mergeable-number">
               {numberFormat.format(row.fill)}%
@@ -193,6 +191,7 @@ export default function Mergeable() {
 
   const cartons = report?.data ?? [];
 
+  // Keep the selected option visible even if it disappears after a refresh.
   const brands = filterOptions([brand, ...cartons.map((row) => row.brand)]);
   const desks = filterOptions([desk, ...cartons.map((row) => row.desk)]);
   const skus = filterOptions([
@@ -223,11 +222,9 @@ export default function Mergeable() {
   });
 
   const totalPieces = rows.reduce((sum, row) => sum + row.quantity, 0);
-
   const generated = report
     ? dateFormat.format(new Date(report.generatedAt))
     : "";
-
   const canPrint = Boolean(report && !loading && !error && rows.length);
 
   const filters = [
@@ -243,16 +240,18 @@ export default function Mergeable() {
     <Box sx={{ display: "grid", gap: 1.5, minWidth: 0 }}>
       <Stack
         direction="row"
-        alignItems="center"
-        justifyContent="space-between"
-        flexWrap="wrap"
-        gap={1}
+        sx={{
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: 2,
+        }}
       >
         <Typography variant="h5" fontWeight={700}>
           Mergeable
         </Typography>
 
-        <Stack direction="row" spacing={1}>
+        <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1 }}>
           <Button variant="outlined" onClick={refreshReport} disabled={loading}>
             Refresh
           </Button>
@@ -270,7 +269,14 @@ export default function Mergeable() {
         </Stack>
       </Stack>
 
-      <Stack direction="row" flexWrap="wrap" gap={1}>
+      <Stack
+        direction="row"
+        sx={{
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: 1.5,
+        }}
+      >
         <TextField
           size="small"
           label="Search HU, PO or SKU"
@@ -338,9 +344,7 @@ export default function Mergeable() {
         createPortal(
           <section className="mergeable-print-sheet">
             <h1>Omegaline IBMS — Daily pre-HU-Out check</h1>
-
             <p>Stock as of {generated} (Sri Lanka) · Fill range 85%–120%</p>
-
             <p>
               {rows.length} cartons · {totalPieces} pieces
               {filters ? ` · ${filters}` : " · All desks and brands"}

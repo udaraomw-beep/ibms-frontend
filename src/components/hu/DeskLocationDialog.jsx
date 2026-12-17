@@ -1,46 +1,42 @@
-
+import { useEffect, useRef, useState } from "react";
 import {
-  useState,
-  useEffect,
-  useRef,
-} from "react";
-
-import {
+  Alert,
+  Box,
+  Button,
+  CircularProgress,
   Dialog,
-  DialogTitle,
-  DialogContent,
   DialogActions,
+  DialogContent,
+  DialogTitle,
   TextField,
   Typography,
-  Button,
-  Box,
-  Alert,
-  CircularProgress,
 } from "@mui/material";
-
 import QrCodeScannerIcon from "@mui/icons-material/QrCodeScanner";
 
-import {
-  validateDeskLocation,
-} from "../../services/location.service.js";
+import { validateDeskLocation } from "../../services/location.service.js";
 
-export default function DeskLocationDialog({
-  open,
-  onSuccess,
-  onCancel,
-}) {
+export default function DeskLocationDialog({ open, onSuccess, onCancel }) {
   const [qrValue, setQrValue] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   const inputRef = useRef(null);
-  const submitting = useRef(false);
+  const timerRef = useRef(null);
+  const submittingRef = useRef(false);
+  const requestVersion = useRef(0);
 
   useEffect(() => {
     if (open) {
       setQrValue("");
       setError("");
+      setLoading(false);
     }
+
+    return () => {
+      clearTimeout(timerRef.current);
+      requestVersion.current += 1;
+      submittingRef.current = false;
+    };
   }, [open]);
 
   useEffect(() => {
@@ -49,53 +45,67 @@ export default function DeskLocationDialog({
     }
   }, [open, loading]);
 
-  async function handleSubmit(event) {
-    event.preventDefault();
+  async function validate(value) {
+    clearTimeout(timerRef.current);
 
-    if (submitting.current) return;
+    const deskCode = value.trim();
+    if (!deskCode || submittingRef.current) return;
 
-    const value = qrValue.trim();
-
-    if (!value) return;
-
-    submitting.current = true;
-
+    submittingRef.current = true;
+    const version = ++requestVersion.current;
     setLoading(true);
     setError("");
 
     try {
-      const location =
-        await validateDeskLocation(value);
+      const location = await validateDeskLocation(deskCode);
+
+      if (version !== requestVersion.current) return;
 
       if (!location?.qrValue) {
-        throw new Error(
-          "Desk configuration has changed. Reopen HU-In."
-        );
+        throw new Error("Desk configuration has changed. Reopen HU-In.");
       }
 
-      // Automatically close popup
-      // and activate HU scanning
       onSuccess(location);
+    } catch (err) {
+      if (version !== requestVersion.current) return;
 
-    } catch (error) {
       setError(
-        error.response?.data?.message ||
-        error.message ||
-        "Invalid desk location."
+        err.response?.data?.message ||
+          err.message ||
+          "Could not validate this desk location.",
       );
-
-      setQrValue("");
-
     } finally {
-      submitting.current = false;
-      setLoading(false);
+      if (version === requestVersion.current) {
+        submittingRef.current = false;
+        setLoading(false);
+      }
     }
   }
 
-  function handleClose() {
-    if (!submitting.current) {
-      onCancel();
+  function handleChange(event) {
+    const value = event.target.value;
+
+    clearTimeout(timerRef.current);
+    setQrValue(value);
+    setError("");
+
+    // The seeded desk stickers use DESK-01, DESK-02, and DESK-03.
+    if (/^DESK-\d{2}$/i.test(value.trim())) {
+      timerRef.current = setTimeout(() => {
+        void validate(value);
+      }, 350);
     }
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    void validate(qrValue);
+  }
+
+  function handleClose() {
+    if (submittingRef.current) return;
+    clearTimeout(timerRef.current);
+    onCancel();
   }
 
   return (
@@ -107,110 +117,65 @@ export default function DeskLocationDialog({
       fullWidth
       maxWidth="xs"
     >
-      <Box
-        component="form"
-        onSubmit={handleSubmit}
-      >
-        <DialogTitle
-          sx={{
-            textAlign: "center",
-            fontWeight: 700,
-          }}
-        >
+      <Box component="form" onSubmit={handleSubmit}>
+        <DialogTitle sx={{ textAlign: "center", fontWeight: 700 }}>
           Scan Desk Location
         </DialogTitle>
 
         <DialogContent>
-          <Box
-            sx={{
-              display: "flex",
-              justifyContent: "center",
-              my: 3,
-            }}
-          >
-            <QrCodeScannerIcon
-              sx={{
-                fontSize: 95,
-                color: "primary.main",
-              }}
-            />
+          <Box sx={{ display: "flex", justifyContent: "center", my: 3 }}>
+            <QrCodeScannerIcon sx={{ fontSize: 95, color: "primary.main" }} />
           </Box>
 
-          <Typography
-            align="center"
-            color="text.secondary"
-            sx={{ mb: 3 }}
-          >
-            Scan the QR sticker attached
-            to your desk.
+          <Typography align="center" color="text.secondary" sx={{ mb: 2 }}>
+            Scan your desk sticker or type the desk code.
           </Typography>
 
           <TextField
             autoFocus
-            inputRef={inputRef}
             fullWidth
+            inputRef={inputRef}
             label="Desk Location"
-            placeholder="Waiting for QR scan..."
+            placeholder="DESK-01"
             value={qrValue}
             disabled={loading}
             autoComplete="off"
-            onChange={(event) => {
-              setQrValue(event.target.value);
-              setError("");
-            }}
+            onChange={handleChange}
           />
-
-          <Button
-            type="submit"
-            sx={{ display: "none" }}
-          >
-            Validate
-          </Button>
-
-          <Typography
-            variant="body2"
-            align="center"
-            color="text.secondary"
-            sx={{ mt: 2 }}
-          >
-            HU-In will open automatically
-            after successful validation.
-          </Typography>
 
           {loading && (
             <Box
+              role="status"
               sx={{
                 display: "flex",
-                alignItems: "center",
                 justifyContent: "center",
-                gap: 2,
-                mt: 3,
+                alignItems: "center",
+                gap: 1,
+                mt: 2,
               }}
             >
-              <CircularProgress size={22} />
-
-              <Typography>
-                Validating location...
-              </Typography>
+              <CircularProgress size={20} />
+              <Typography variant="body2">Checking desk…</Typography>
             </Box>
           )}
 
           {error && (
-            <Alert
-              severity="error"
-              sx={{ mt: 2 }}
-            >
+            <Alert severity="error" sx={{ mt: 2 }}>
               {error}
             </Alert>
           )}
         </DialogContent>
 
         <DialogActions sx={{ px: 3, pb: 3 }}>
-          <Button
-            onClick={handleClose}
-            disabled={loading}
-          >
+          <Button type="button" onClick={handleClose} disabled={loading}>
             Cancel
+          </Button>
+          <Button
+            type="submit"
+            variant="contained"
+            disabled={loading || !qrValue.trim()}
+          >
+            Use desk
           </Button>
         </DialogActions>
       </Box>
