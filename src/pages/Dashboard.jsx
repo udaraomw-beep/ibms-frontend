@@ -329,6 +329,7 @@ export default function Dashboard() {
           title="NO-STO"
           value={displayCount("noSto")}
           color="#9C570A"
+          path="/hu-mixing?noSto=1"
           description="In-stock cartons with no matching STO record"
         />
 

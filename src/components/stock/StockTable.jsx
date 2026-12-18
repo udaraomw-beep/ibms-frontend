@@ -1,21 +1,36 @@
 import {
   Box,
+  Checkbox,
+  LinearProgress,
   Paper,
-  Typography,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
-  TableRow,
   TablePagination,
+  TableRow,
   TableSortLabel,
-  LinearProgress,
   Tooltip,
+  Typography,
 } from "@mui/material";
 
 import api from "../../services/api.js";
 import StockCartonRows from "./StockCartonRows.jsx";
+
+const HU_COLUMN = {
+  field: "handling_unit_id",
+  label: "HU Number",
+  sort: "hu",
+  width: 174,
+  sticky: true,
+};
+
+const SELECT_COLUMN = {
+  field: "archive_selection",
+  label: "Select this page",
+  width: 44,
+};
 
 const COMPACT_COLUMNS = [
   { field: "registered_at", label: "Date", sort: "registeredAt", width: 76 },
@@ -71,13 +86,14 @@ const DETAIL_COLUMNS = [
   },
 ];
 
-const HU_COLUMN = {
-  field: "handling_unit_id",
-  label: "HU Number",
-  sort: "hu",
-  width: 174,
-  sticky: true,
-};
+function isSelectableEmptyHU(record) {
+  return (
+    typeof record.handling_unit_id === "string" &&
+    /^\d{20}$/.test(record.handling_unit_id) &&
+    record.current_quantity === 0 &&
+    record.contents_status === "EMPTY"
+  );
+}
 
 function formatDate(value, includeTime = false) {
   if (!value) return "—";
@@ -90,15 +106,16 @@ function formatDate(value, includeTime = false) {
     year: "2-digit",
     month: "2-digit",
     day: "2-digit",
-    ...(includeTime
-      ? {
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-          hour12: false,
-        }
-      : {}),
   };
+
+  if (includeTime) {
+    Object.assign(options, {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    });
+  }
 
   return date.toLocaleString("en-GB", options);
 }
@@ -131,12 +148,7 @@ function FillBar({ value }) {
     >
       <Box sx={{ minWidth: 70 }}>
         <Typography
-          sx={{
-            fontSize: 11,
-            fontWeight: 600,
-            lineHeight: 1.2,
-            color,
-          }}
+          sx={{ fontSize: 11, fontWeight: 600, lineHeight: 1.2, color }}
         >
           {percentage.toFixed(0)}%
         </Typography>
@@ -149,9 +161,7 @@ function FillBar({ value }) {
             height: 5,
             borderRadius: 0.5,
             backgroundColor: "#E2E8F0",
-            "& .MuiLinearProgress-bar": {
-              backgroundColor: color,
-            },
+            "& .MuiLinearProgress-bar": { backgroundColor: color },
           }}
         />
       </Box>
@@ -161,6 +171,11 @@ function FillBar({ value }) {
 
 function StockStatus({ status }) {
   const active = status === "ACTIVE";
+  const label = active
+    ? "Active"
+    : status === "PENDING_REVIEW"
+      ? "Review"
+      : status || "Unknown";
 
   return (
     <Tooltip title={status || "Unknown"}>
@@ -183,11 +198,7 @@ function StockStatus({ status }) {
             flexShrink: 0,
           }}
         />
-        {active
-          ? "Active"
-          : status === "PENDING_REVIEW"
-            ? "Review"
-            : status || "Unknown"}
+        {label}
       </Box>
     </Tooltip>
   );
@@ -281,19 +292,116 @@ export default function StockTable({
   onPageChange,
   onLimitChange,
   showDetails = false,
+  archiveSelectionEnabled = false,
+  selectedHUs = [],
+  onSelectedHUsChange,
 }) {
+  const showSelection =
+    archiveSelectionEnabled && typeof onSelectedHUsChange === "function";
+
+  // Keep HU Number as the leftmost sticky column, including in archive mode.
   const columns = [
     HU_COLUMN,
+    ...(showSelection ? [SELECT_COLUMN] : []),
     ...COMPACT_COLUMNS,
     ...(showDetails ? DETAIL_COLUMNS : []),
   ];
+
+  const selectedSet = new Set(selectedHUs);
+  const pageHUs = showSelection
+    ? records.filter(isSelectableEmptyHU).map((row) => row.handling_unit_id)
+    : [];
+  const selectedOnPage = pageHUs.filter((hu) => selectedSet.has(hu)).length;
+  const wholePageSelected =
+    pageHUs.length > 0 && selectedOnPage === pageHUs.length;
 
   const safePage = Math.min(
     page - 1,
     Math.max(0, Math.ceil(total / limit) - 1),
   );
-
   const minTableWidth = columns.reduce((sum, column) => sum + column.width, 0);
+
+  function changeSelection(huNumbers, checked) {
+    if (!showSelection || loading) return;
+
+    const next = new Set(selectedHUs);
+    for (const hu of huNumbers) {
+      if (checked) next.add(hu);
+      else next.delete(hu);
+    }
+
+    onSelectedHUsChange([...next]);
+  }
+
+  function renderHeader(column) {
+    if (column === SELECT_COLUMN) {
+      return (
+        <Tooltip title="Select or clear all empty HUs on this page">
+          <span>
+            <Checkbox
+              size="small"
+              checked={wholePageSelected}
+              indeterminate={selectedOnPage > 0 && !wholePageSelected}
+              disabled={loading || pageHUs.length === 0}
+              onChange={(event) =>
+                changeSelection(pageHUs, event.target.checked)
+              }
+              inputProps={{ "aria-label": "Select all empty HUs on this page" }}
+              sx={{
+                p: 0.25,
+                color: "#FFFFFF",
+                "&.Mui-checked, &.MuiCheckbox-indeterminate": {
+                  color: "#FFFFFF",
+                },
+              }}
+            />
+          </span>
+        </Tooltip>
+      );
+    }
+
+    if (!column.sort) return column.label;
+
+    return (
+      <TableSortLabel
+        active={sortBy === column.sort}
+        direction={sortBy === column.sort ? sortOrder : "asc"}
+        onClick={() => onSort(column.sort)}
+        sx={{
+          color: "#FFFFFF !important",
+          whiteSpace: "nowrap",
+          "& .MuiTableSortLabel-icon": {
+            fontSize: 13,
+            mx: 0.2,
+            color: "#FFFFFF !important",
+          },
+        }}
+      >
+        {column.label}
+      </TableSortLabel>
+    );
+  }
+
+  function renderRowCell(record, column, mixedButton) {
+    if (column === SELECT_COLUMN) {
+      const hu = record.handling_unit_id;
+
+      return (
+        <Checkbox
+          size="small"
+          checked={selectedSet.has(hu)}
+          disabled={loading || !isSelectableEmptyHU(record)}
+          onChange={(event) => changeSelection([hu], event.target.checked)}
+          inputProps={{ "aria-label": `Select HU ${hu}` }}
+          sx={{ p: 0.25 }}
+        />
+      );
+    }
+
+    if (column.field === "sku" && mixedButton) return mixedButton;
+
+    return renderCell(record, column);
+  }
 
   return (
     <Paper
@@ -358,7 +466,13 @@ export default function StockTable({
               {columns.map((column, index) => (
                 <TableCell
                   key={`${column.field}-${index}`}
-                  align={column.numeric ? "right" : "left"}
+                  align={
+                    column === SELECT_COLUMN
+                      ? "center"
+                      : column.numeric
+                        ? "right"
+                        : "left"
+                  }
                   sortDirection={
                     column.sort && sortBy === column.sort ? sortOrder : false
                   }
@@ -378,26 +492,7 @@ export default function StockTable({
                       : { zIndex: 3 }),
                   }}
                 >
-                  {column.sort ? (
-                    <TableSortLabel
-                      active={sortBy === column.sort}
-                      direction={sortBy === column.sort ? sortOrder : "asc"}
-                      onClick={() => onSort(column.sort)}
-                      sx={{
-                        color: "#FFFFFF !important",
-                        whiteSpace: "nowrap",
-                        "& .MuiTableSortLabel-icon": {
-                          fontSize: 13,
-                          mx: 0.2,
-                          color: "#FFFFFF !important",
-                        },
-                      }}
-                    >
-                      {column.label}
-                    </TableSortLabel>
-                  ) : (
-                    column.label
-                  )}
+                  {renderHeader(column)}
                 </TableCell>
               ))}
             </TableRow>
@@ -405,7 +500,13 @@ export default function StockTable({
 
           <TableBody>
             {records.map((record, rowIndex) => {
-              const rowColor = rowIndex % 2 === 0 ? "#FFFFFF" : "#F1F5F9";
+              const selected =
+                showSelection && selectedSet.has(record.handling_unit_id);
+              const rowColor = selected
+                ? "#E2EDFF"
+                : rowIndex % 2 === 0
+                  ? "#FFFFFF"
+                  : "#F1F5F9";
 
               return (
                 <StockCartonRows
@@ -418,9 +519,7 @@ export default function StockTable({
                     <TableRow
                       sx={{
                         backgroundColor: rowColor,
-                        "&:hover": {
-                          backgroundColor: "#E5F0FF",
-                        },
+                        "&:hover": { backgroundColor: "#E5F0FF" },
                         "&:hover .sticky-hu-cell": {
                           backgroundColor: "#E5F0FF",
                         },
@@ -432,7 +531,13 @@ export default function StockTable({
                           className={
                             column.sticky ? "sticky-hu-cell" : undefined
                           }
-                          align={column.numeric ? "right" : "left"}
+                          align={
+                            column === SELECT_COLUMN
+                              ? "center"
+                              : column.numeric
+                                ? "right"
+                                : "left"
+                          }
                           sx={{
                             height: 32,
                             px: 0.8,
@@ -455,9 +560,7 @@ export default function StockTable({
                               : {}),
                           }}
                         >
-                          {column.field === "sku" && mixedButton
-                            ? mixedButton
-                            : renderCell(record, column)}
+                          {renderRowCell(record, column, mixedButton)}
                         </TableCell>
                       ))}
                     </TableRow>
@@ -490,23 +593,16 @@ export default function StockTable({
         rowsPerPage={limit}
         rowsPerPageOptions={[10, 25, 50, 100]}
         labelRowsPerPage="Rows:"
-        onPageChange={(event, newPage) => {
-          if (!loading) {
-            onPageChange(newPage + 1);
-          }
+        onPageChange={(_event, newPage) => {
+          if (!loading) onPageChange(newPage + 1);
         }}
         onRowsPerPageChange={(event) => {
-          if (!loading) {
-            onLimitChange(Number(event.target.value));
-          }
+          if (!loading) onLimitChange(Number(event.target.value));
         }}
         sx={{
           flexShrink: 0,
           borderTop: "1px solid #DCE4EC",
-          "& .MuiTablePagination-toolbar": {
-            minHeight: 39,
-            px: 1.5,
-          },
+          "& .MuiTablePagination-toolbar": { minHeight: 39, px: 1.5 },
           "& .MuiTablePagination-selectLabel": { fontSize: 12 },
           "& .MuiTablePagination-displayedRows": { fontSize: 12 },
           "& .MuiTablePagination-select": { fontSize: 12 },

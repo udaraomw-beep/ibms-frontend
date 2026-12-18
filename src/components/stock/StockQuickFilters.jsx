@@ -107,6 +107,7 @@ export default function StockQuickFilters({
   onToggleDetails,
 }) {
   const navigate = useNavigate();
+  const emptyHUsSelected = filters.fillStatus === "EMPTY";
 
   const quickButtons = [
     {
@@ -136,9 +137,16 @@ export default function StockQuickFilters({
     },
     {
       label: "NO STO",
-      disabled: true,
-      tooltip:
-        "Available after confirmed surplus classification is implemented.",
+      active: filters.noSto === "1",
+      action: () => onFilterChange("noSto", filters.noSto === "1" ? "" : "1"),
+      tooltip: "Show in-stock cartons with no matching STO record.",
+    },
+    {
+      label: "Empty HUs",
+      active: emptyHUsSelected,
+      action: () =>
+        onFilterChange("fillStatus", emptyHUsSelected ? "ALL" : "EMPTY"),
+      tooltip: "Show cartons with zero pieces and empty contents.",
     },
   ];
 

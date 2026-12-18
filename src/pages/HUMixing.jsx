@@ -1,5 +1,6 @@
-import { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { Box, Typography, Button, Alert } from "@mui/material";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { Alert, Box, Button, Typography } from "@mui/material";
 
 import StockSummary from "../components/stock/StockSummary.jsx";
 import StockQuickFilters from "../components/stock/StockQuickFilters.jsx";
@@ -8,11 +9,13 @@ import MixingQuantityDialog from "../components/stock/MixingQuantityDialog.jsx";
 import MixingHistoryDialog from "../components/stock/MixingHistoryDialog.jsx";
 import ConfirmPackedDialog from "../components/stock/ConfirmPackedDialog.jsx";
 import StockTable from "../components/stock/StockTable.jsx";
+import ArchiveEmptyHUsDialog from "../components/stock/ArchiveEmptyHUsDialog.jsx";
 
 import { getStock, getStockFilters } from "../services/stock.service.js";
 
 function createDefaultFilters() {
   return {
+    noSto: "",
     search: "",
     brand: [],
     segment: [],
@@ -30,13 +33,8 @@ function createDefaultFilters() {
 
 function countFilters(filters) {
   return Object.entries(filters).filter(([key, value]) => {
-    if (Array.isArray(value)) {
-      return value.length > 0;
-    }
-
-    if (key === "fillStatus") {
-      return value !== "ALL";
-    }
+    if (Array.isArray(value)) return value.length > 0;
+    if (key === "fillStatus") return value !== "ALL";
 
     return value !== "" && value !== null && value !== undefined;
   }).length;
@@ -81,14 +79,27 @@ function validateFilters(filters) {
 }
 
 export default function HUMixing() {
+  const location = useLocation();
+  const initialNoSto =
+    new URLSearchParams(location.search).get("noSto") === "1";
+
+  return <MixingSheet key={location.search} initialNoSto={initialNoSto} />;
+}
+
+function MixingSheet({ initialNoSto }) {
+  const initialFilters = () => ({
+    ...createDefaultFilters(),
+    noSto: initialNoSto ? "1" : "",
+  });
+
   const workspaceRef = useRef(null);
   const [workspaceHeight, setWorkspaceHeight] = useState(
     "calc(100dvh - 112px)",
   );
 
   const [searchText, setSearchText] = useState("");
-  const [appliedFilters, setAppliedFilters] = useState(createDefaultFilters);
-  const [draftFilters, setDraftFilters] = useState(createDefaultFilters);
+  const [appliedFilters, setAppliedFilters] = useState(initialFilters);
+  const [draftFilters, setDraftFilters] = useState(initialFilters);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [filterError, setFilterError] = useState("");
   const [quickFilterError, setQuickFilterError] = useState("");
@@ -113,6 +124,21 @@ export default function HUMixing() {
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [lastRefreshed, setLastRefreshed] = useState(null);
 
+  const [selectedHUs, setSelectedHUs] = useState([]);
+  const [archiveHUs, setArchiveHUs] = useState(null);
+  const [archiveMessage, setArchiveMessage] = useState("");
+
+  // Prevent selection against the previous page while new rows are loading.
+  const stockRequestKey = JSON.stringify([
+    appliedFilters,
+    page,
+    limit,
+    sortBy,
+    sortOrder,
+    refreshVersion,
+  ]);
+  const [loadedRequestKey, setLoadedRequestKey] = useState("");
+
   useLayoutEffect(() => {
     function updateWorkspaceHeight() {
       const element = workspaceRef.current;
@@ -134,10 +160,7 @@ export default function HUMixing() {
 
     updateWorkspaceHeight();
     window.addEventListener("resize", updateWorkspaceHeight);
-
-    return () => {
-      window.removeEventListener("resize", updateWorkspaceHeight);
-    };
+    return () => window.removeEventListener("resize", updateWorkspaceHeight);
   }, []);
 
   useEffect(() => {
@@ -149,19 +172,16 @@ export default function HUMixing() {
 
       try {
         const result = await getStockFilters(controller.signal);
-        if (controller.signal.aborted) return;
-
-        setFilterOptions(result || {});
+        if (!controller.signal.aborted) setFilterOptions(result || {});
       } catch (error) {
-        if (controller.signal.aborted) return;
-
-        setOptionsError(
-          error.response?.data?.message || "Unable to retrieve filter options.",
-        );
-      } finally {
         if (!controller.signal.aborted) {
-          setOptionsLoading(false);
+          setOptionsError(
+            error.response?.data?.message ||
+              "Unable to retrieve filter options.",
+          );
         }
+      } finally {
+        if (!controller.signal.aborted) setOptionsLoading(false);
       }
     }
 
@@ -200,16 +220,11 @@ export default function HUMixing() {
     async function loadStock() {
       setLoading(true);
       setStockError("");
+      setSelectedHUs([]);
 
       try {
         const result = await getStock(
-          {
-            ...appliedFilters,
-            page,
-            limit,
-            sortBy,
-            sortOrder,
-          },
+          { ...appliedFilters, page, limit, sortBy, sortOrder },
           controller.signal,
         );
 
@@ -239,9 +254,10 @@ export default function HUMixing() {
           return;
         }
 
-        setTotal(nextTotal);
         setRecords(result.data);
         setSummary(result.summary);
+        setTotal(nextTotal);
+        setLoadedRequestKey(stockRequestKey);
         setLastRefreshed(new Date());
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -255,15 +271,13 @@ export default function HUMixing() {
             "Unable to retrieve active stock.",
         );
       } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
     loadStock();
     return () => controller.abort();
-  }, [appliedFilters, page, limit, sortBy, sortOrder, refreshVersion]);
+  }, [appliedFilters, page, limit, sortBy, sortOrder, stockRequestKey]);
 
   function commitFilters(nextFilters) {
     const normalized = {
@@ -274,6 +288,7 @@ export default function HUMixing() {
     const error = validateFilters(normalized);
     if (error) return error;
 
+    setSelectedHUs([]);
     setPage(1);
     setAppliedFilters(normalized);
     setQuickFilterError("");
@@ -300,6 +315,7 @@ export default function HUMixing() {
   }
 
   function handleClearFilters() {
+    setSelectedHUs([]);
     setSearchText("");
     setAppliedFilters(createDefaultFilters());
     setDraftFilters(createDefaultFilters());
@@ -311,10 +327,7 @@ export default function HUMixing() {
   }
 
   function handleOpenAdvanced() {
-    setDraftFilters({
-      ...appliedFilters,
-      search: searchText,
-    });
+    setDraftFilters({ ...appliedFilters, search: searchText });
     setFilterError("");
     setDrawerOpen(true);
   }
@@ -325,10 +338,7 @@ export default function HUMixing() {
   }
 
   function handleDraftChange(field, value) {
-    setDraftFilters((previous) => ({
-      ...previous,
-      [field]: value,
-    }));
+    setDraftFilters((previous) => ({ ...previous, [field]: value }));
     setFilterError("");
   }
 
@@ -361,29 +371,41 @@ export default function HUMixing() {
     setPage(1);
   }
 
-  function handlePageChange(newPage) {
-    setPage(newPage);
-  }
-
   function handleLimitChange(newLimit) {
     setLimit(newLimit);
     setPage(1);
   }
 
   function handleRefreshStock() {
+    setSelectedHUs([]);
     setRefreshVersion((previous) => previous + 1);
     setOptionsVersion((previous) => previous + 1);
   }
 
-  function handleRefreshOptions() {
-    setOptionsVersion((previous) => previous + 1);
+  function handleArchived(count) {
+    setArchiveHUs(null);
+    setArchiveMessage(`${count} empty HU${count === 1 ? "" : "s"} archived.`);
+    handleRefreshStock();
   }
 
   const appliedCount = countFilters(appliedFilters);
   const dirty = JSON.stringify(draftFilters) !== JSON.stringify(appliedFilters);
   const searchPending = searchText.trim() !== appliedFilters.search;
-  const stockLoading = loading || searchPending;
+  const stockLoading =
+    loading ||
+    searchPending ||
+    (!stockError && loadedRequestKey !== stockRequestKey);
+
+  const emptyFilterActive = appliedFilters.fillStatus === "EMPTY";
   const reviewCount = Number(summary?.review_hus || 0);
+
+  function openArchiveDialog() {
+    if (!emptyFilterActive || stockLoading || stockError || archiveHUs) return;
+    if (selectedHUs.length === 0) return;
+
+    setArchiveMessage("");
+    setArchiveHUs([...selectedHUs]);
+  }
 
   const hiddenFilters = [
     appliedFilters.sku.length ? `SKU: ${appliedFilters.sku.join(", ")}` : null,
@@ -485,18 +507,51 @@ export default function HUMixing() {
         onToggleDetails={() => setShowDetails((previous) => !previous)}
       />
 
-      {hiddenFilters.length > 0 && (
-        <Box sx={{ px: 0.5, minWidth: 0, flexShrink: 0 }}>
+      {(hiddenFilters.length > 0 || emptyFilterActive) && (
+        <Box
+          sx={{
+            px: 0.5,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 1,
+            minWidth: 0,
+            flexShrink: 0,
+          }}
+        >
           <Typography
             variant="caption"
             noWrap
-            component="div"
             title={hiddenFilters.join(" | ")}
             color="text.secondary"
           >
             Applied: {hiddenFilters.join(" | ")}
           </Typography>
+
+          {emptyFilterActive && (
+            <Button
+              size="small"
+              variant="contained"
+              color="warning"
+              disabled={
+                stockLoading ||
+                Boolean(stockError) ||
+                selectedHUs.length === 0 ||
+                archiveHUs !== null
+              }
+              onClick={openArchiveDialog}
+            >
+              Archive selected ({selectedHUs.length})
+            </Button>
+          )}
         </Box>
+      )}
+
+      {archiveMessage && (
+        <Alert severity="success" onClose={() => setArchiveMessage("")}>
+          {archiveMessage}
+        </Alert>
       )}
 
       {quickFilterError && (
@@ -514,7 +569,11 @@ export default function HUMixing() {
           severity="warning"
           sx={{ py: 0, flexShrink: 0, fontSize: 12 }}
           action={
-            <Button size="small" color="inherit" onClick={handleRefreshOptions}>
+            <Button
+              size="small"
+              color="inherit"
+              onClick={() => setOptionsVersion((previous) => previous + 1)}
+            >
               Retry
             </Button>
           }
@@ -545,9 +604,12 @@ export default function HUMixing() {
           sortBy={sortBy}
           sortOrder={sortOrder}
           onSort={handleSort}
-          onPageChange={handlePageChange}
+          onPageChange={setPage}
           onLimitChange={handleLimitChange}
           showDetails={showDetails}
+          archiveSelectionEnabled={emptyFilterActive}
+          selectedHUs={selectedHUs}
+          onSelectedHUsChange={setSelectedHUs}
         />
       )}
 
@@ -589,11 +651,19 @@ export default function HUMixing() {
         onChange={handleDraftChange}
         onApply={handleApplyAdvanced}
         onReset={handleResetAdvanced}
-        onRefreshOptions={handleRefreshOptions}
+        onRefreshOptions={() => setOptionsVersion((previous) => previous + 1)}
         error={filterError}
         dirty={dirty}
         appliedCount={appliedCount}
       />
+
+      {archiveHUs !== null && (
+        <ArchiveEmptyHUsDialog
+          selectedHUs={archiveHUs}
+          onClose={() => setArchiveHUs(null)}
+          onArchived={handleArchived}
+        />
+      )}
     </Box>
   );
 }
