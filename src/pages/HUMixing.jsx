@@ -595,6 +595,7 @@ function MixingSheet({ initialNoSto }) {
         </Alert>
       ) : (
         <StockTable
+          onRevalidated={handleRefreshStock}
           key={refreshVersion}
           records={records}
           loading={stockLoading}

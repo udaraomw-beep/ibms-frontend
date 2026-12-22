@@ -17,6 +17,7 @@ import {
 
 import api from "../../services/api.js";
 import StockCartonRows from "./StockCartonRows.jsx";
+import ReviewHUAction from "./ReviewHUAction.jsx";
 
 const HU_COLUMN = {
   field: "handling_unit_id",
@@ -56,7 +57,7 @@ const COMPACT_COLUMNS = [
     width: 100,
   },
   { field: "desk_location_name", label: "Desk", width: 76 },
-  { field: "status", label: "Status", width: 78 },
+  { field: "status", label: "Status", width: 165 },
 ];
 
 const DETAIL_COLUMNS = [
@@ -204,7 +205,7 @@ function StockStatus({ status }) {
   );
 }
 
-function renderCell(record, column) {
+function renderCell(record, column, onRevalidated) {
   const field = column.field;
 
   switch (field) {
@@ -253,7 +254,20 @@ function renderCell(record, column) {
       return <FillBar value={record.fill_percentage} />;
 
     case "status":
-      return <StockStatus status={record.status} />;
+      return (
+        <Box
+          sx={{
+            display: "inline-flex",
+            alignItems: "center",
+            whiteSpace: "nowrap",
+          }}
+        >
+          <StockStatus status={record.status} />
+          {record.status === "PENDING_REVIEW" && onRevalidated && (
+            <ReviewHUAction record={record} onActivated={onRevalidated} />
+          )}
+        </Box>
+      );
 
     case "description":
       return (
@@ -295,6 +309,7 @@ export default function StockTable({
   archiveSelectionEnabled = false,
   selectedHUs = [],
   onSelectedHUsChange,
+  onRevalidated,
 }) {
   const showSelection =
     archiveSelectionEnabled && typeof onSelectedHUsChange === "function";
@@ -319,6 +334,7 @@ export default function StockTable({
     page - 1,
     Math.max(0, Math.ceil(total / limit) - 1),
   );
+
   const minTableWidth = columns.reduce((sum, column) => sum + column.width, 0);
 
   function changeSelection(huNumbers, checked) {
@@ -400,7 +416,7 @@ export default function StockTable({
 
     if (column.field === "sku" && mixedButton) return mixedButton;
 
-    return renderCell(record, column);
+    return renderCell(record, column, onRevalidated);
   }
 
   return (

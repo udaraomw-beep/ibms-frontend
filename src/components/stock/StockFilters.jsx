@@ -1,4 +1,3 @@
-
 import {
   Paper,
   Box,
@@ -63,11 +62,7 @@ export default function StockFilters({
   }
 
   return (
-    <Paper
-      component="form"
-      onSubmit={handleSubmit}
-      sx={{ p: 3, mb: 3 }}
-    >
+    <Paper component="form" onSubmit={handleSubmit} sx={{ p: 3, mb: 3 }}>
       {/* Header */}
       <Stack
         direction={{
@@ -83,13 +78,11 @@ export default function StockFilters({
         sx={{ mb: 2.5 }}
       >
         <Box>
-<Typography
-  variant="body2"
-  color="text.secondary"
-  sx={{ fontSize: 12 }}
->
-
-</Typography>
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ fontSize: 12 }}
+          ></Typography>
         </Box>
 
         <Button
@@ -109,9 +102,7 @@ export default function StockFilters({
         label="Search Stock"
         placeholder="Search HU, PO, SKU or description"
         value={values.search}
-        onChange={(event) =>
-          onChange("search", event.target.value)
-        }
+        onChange={(event) => onChange("search", event.target.value)}
         inputProps={{ maxLength: 200 }}
         sx={{ mb: 2.5 }}
       />
@@ -131,10 +122,7 @@ export default function StockFilters({
       >
         {MULTI_FILTERS.map(({ key, label }) => {
           const available = [
-            ...new Set([
-              ...(options?.[key] || []),
-              ...(values[key] || []),
-            ]),
+            ...new Set([...(options?.[key] || []), ...(values[key] || [])]),
           ];
 
           return (
@@ -149,18 +137,12 @@ export default function StockFilters({
               value={values[key] || []}
               getOptionLabel={displayOption}
               noOptionsText="No available values"
-              onChange={(event, selected) =>
-                onChange(key, selected)
-              }
+              onChange={(event, selected) => onChange(key, selected)}
               renderInput={(params) => (
                 <TextField
                   {...params}
                   label={label}
-                  placeholder={
-                    values[key]?.length
-                      ? ""
-                      : "All"
-                  }
+                  placeholder={values[key]?.length ? "" : "All"}
                 />
               )}
             />
@@ -174,18 +156,10 @@ export default function StockFilters({
           size="small"
           label="Fill Status"
           value={values.fillStatus}
-          onChange={(event) =>
-            onChange(
-              "fillStatus",
-              event.target.value
-            )
-          }
+          onChange={(event) => onChange("fillStatus", event.target.value)}
         >
           {FILL_OPTIONS.map((option) => (
-            <MenuItem
-              key={option.value}
-              value={option.value}
-            >
+            <MenuItem key={option.value} value={option.value}>
               {option.label}
             </MenuItem>
           ))}
@@ -203,9 +177,7 @@ export default function StockFilters({
             step: 1,
             max: 2147483647,
           }}
-          onChange={(event) =>
-            onChange("minQty", event.target.value)
-          }
+          onChange={(event) => onChange("minQty", event.target.value)}
         />
 
         {/* Maximum quantity */}
@@ -220,9 +192,7 @@ export default function StockFilters({
             step: 1,
             max: 2147483647,
           }}
-          onChange={(event) =>
-            onChange("maxQty", event.target.value)
-          }
+          onChange={(event) => onChange("maxQty", event.target.value)}
         />
       </Box>
 
@@ -233,11 +203,7 @@ export default function StockFilters({
       )}
 
       {dirty && (
-        <Typography
-          variant="body2"
-          color="warning.main"
-          sx={{ mt: 2 }}
-        >
+        <Typography variant="body2" color="warning.main" sx={{ mt: 2 }}>
           Filter changes have not been applied yet.
         </Typography>
       )}
@@ -256,10 +222,7 @@ export default function StockFilters({
         spacing={2}
         sx={{ mt: 3 }}
       >
-        <Typography
-          variant="body2"
-          color="text.secondary"
-        >
+        <Typography variant="body2" color="text.secondary">
           {appliedCount} filter categories applied
         </Typography>
 
@@ -273,10 +236,7 @@ export default function StockFilters({
             Reset Filters
           </Button>
 
-          <Button
-            type="submit"
-            variant="contained"
-          >
+          <Button type="submit" variant="contained">
             Apply Filters
           </Button>
         </Stack>
@@ -284,4 +244,3 @@ export default function StockFilters({
     </Paper>
   );
 }
-0
