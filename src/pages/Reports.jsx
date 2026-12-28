@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Box,
@@ -19,10 +19,17 @@ import {
 } from "@mui/material";
 
 import api from "../services/api.js";
+import openReportPreview from "../utils/openReportPreview.js";
+import DailyHUOutReport from "./DailyHUOutReport.jsx";
 import DailyReports from "./DailyReports.jsx";
 import ShipmentCharts from "./ShipmentCharts.jsx";
 
-const reportNames = ["Daily HU-Out", "Dispatch & fill", "SKU mixing"];
+const reportNames = [
+  "Daily HU-Out",
+  "Dispatch & fill",
+  "SKU mixing",
+  "Daily reports",
+];
 
 const numberFormat = new Intl.NumberFormat("en-GB", {
   maximumFractionDigits: 1,
@@ -41,58 +48,84 @@ function currentSriLankaMonth() {
   return `${year}-${month}`;
 }
 
-const printStyles = `
-  @media print {
-    @page {
-      size: A4 landscape;
-      margin: 12mm;
-    }
+function isCount(value) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
 
-    body *:has(#shipment-report) > :not(:has(#shipment-report)):not(#shipment-report) {
-      display: none !important;
-    }
+function formatCount(value) {
+  return isCount(value) ? numberFormat.format(value) : "—";
+}
 
-    html, body, body *:has(#shipment-report), #shipment-report {
-      display: block !important;
-      position: static !important;
-      width: auto !important;
-      min-width: 0 !important;
-      max-width: none !important;
-      height: auto !important;
-      min-height: 0 !important;
-      max-height: none !important;
-      overflow: visible !important;
-      margin: 0 !important;
-      padding: 0 !important;
-      transform: none !important;
-      box-shadow: none !important;
-    }
+function DispatchSummary({ summary, cartons, pieces, monthly }) {
+  const hasCounts = [
+    summary?.totalHus,
+    summary?.nestedHus,
+    summary?.boxesMissingHuDetails,
+  ].every(isCount);
 
-    #shipment-report .MuiTableContainer-root {
-      overflow: visible !important;
-    }
+  if (!hasCounts) {
+    return (
+      <Box sx={{ my: 1.5 }}>
+        <Typography>
+          {numberFormat.format(cartons)} sent cartons ·{" "}
+          {numberFormat.format(pieces)} pieces
+        </Typography>
 
-    #shipment-report thead {
-      display: table-header-group;
-    }
-
-    #shipment-report tr {
-      break-inside: avoid;
-    }
-
-    #shipment-report {
-      border: 0;
-      print-color-adjust: exact;
-      -webkit-print-color-adjust: exact;
-    }
+        <Typography variant="body2" color="text.secondary">
+          HU counts unavailable for the selected {monthly ? "month" : "year"}.
+        </Typography>
+      </Box>
+    );
   }
-`;
+
+  const { totalHus, nestedHus, boxesMissingHuDetails } = summary;
+
+  return (
+    <Box sx={{ my: 1.5 }}>
+      <Box
+        sx={{
+          display: "flex",
+          flexWrap: "wrap",
+          columnGap: 3,
+          rowGap: 0.5,
+        }}
+      >
+        <Typography component="span">
+          {boxesMissingHuDetails > 0 ? "Total HUs (known)" : "Total HUs"}:{" "}
+          <strong>{formatCount(totalHus)}</strong>
+        </Typography>
+
+        <Typography component="span">
+          Nested HUs (boxes sent): <strong>{formatCount(nestedHus)}</strong>
+        </Typography>
+
+        <Typography component="span">
+          Boxes missing HU details:{" "}
+          <strong>{formatCount(boxesMissingHuDetails)}</strong>
+        </Typography>
+
+        <Typography component="span">
+          Pieces: <strong>{numberFormat.format(pieces)}</strong>
+        </Typography>
+      </Box>
+
+      {boxesMissingHuDetails > 0 && (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
+          Some boxes have incomplete contents. Each original HU number recorded
+          during the selected {monthly ? "month" : "year"} counts once in the
+          total above.
+        </Typography>
+      )}
+    </Box>
+  );
+}
 
 function PercentCell({ value, scale = 100 }) {
   return (
     <TableCell align="right">
       <Stack alignItems="flex-end" spacing={0.4}>
         <span>{numberFormat.format(value)}%</span>
+
         <Box
           aria-hidden="true"
           sx={{
@@ -122,13 +155,19 @@ function DispatchTable({ rows, monthly }) {
     100,
   );
 
+  const hasMissingDetails = rows.some((row) => row.boxesMissingHuDetails > 0);
+
   return (
-    <Table size="small" aria-label="Dispatch and carton fill">
+    <Table size="small" aria-label="Dispatch, HU counts and carton fill">
       <TableHead>
         <TableRow>
           <TableCell>{monthly ? "Dispatch day" : "Dispatch month"}</TableCell>
           <TableCell>Shipping mode</TableCell>
-          <TableCell align="right">Sent cartons</TableCell>
+          <TableCell align="right">
+            {hasMissingDetails ? "Total HUs (known)" : "Total HUs"}
+          </TableCell>
+          <TableCell align="right">Nested HUs (boxes sent)</TableCell>
+          <TableCell align="right">Boxes missing HU details</TableCell>
           <TableCell align="right">Pieces</TableCell>
           <TableCell align="right">Average fill</TableCell>
         </TableRow>
@@ -137,14 +176,23 @@ function DispatchTable({ rows, monthly }) {
       <TableBody>
         {rows.map((row) => (
           <TableRow key={`${row.period}/${row.mode}`} hover>
-            <TableCell>{row.period}</TableCell>
+            <TableCell sx={{ whiteSpace: "nowrap" }}>{row.period}</TableCell>
             <TableCell>{row.mode}</TableCell>
+
+            <TableCell align="right">{formatCount(row.totalHus)}</TableCell>
+
             <TableCell align="right">
-              {numberFormat.format(row.cartons)}
+              {formatCount(row.nestedHus ?? row.cartons)}
             </TableCell>
+
+            <TableCell align="right">
+              {formatCount(row.boxesMissingHuDetails)}
+            </TableCell>
+
             <TableCell align="right">
               {numberFormat.format(row.pieces)}
             </TableCell>
+
             <PercentCell value={row.averageFill} scale={scale} />
           </TableRow>
         ))}
@@ -175,7 +223,8 @@ function MixingTable({ rows }) {
       <TableBody>
         {rows.map((row) => {
           const label = row.skuGroup === 5 ? "5+" : (row.skuGroup ?? "Unknown");
-          const share = (100 * row.cartons) / totalsByMode.get(row.mode);
+          const total = totalsByMode.get(row.mode);
+          const share = total > 0 ? (100 * row.cartons) / total : 0;
 
           return (
             <TableRow key={`${row.mode}/${label}`} hover>
@@ -199,9 +248,14 @@ function ShipmentAnalysis({ tab }) {
   const [range, setRange] = useState("month");
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [result, setResult] = useState(null);
+  const [previewError, setPreviewError] = useState(null);
+
+  const reportRef = useRef(null);
 
   const monthly = range === "month";
   const period = monthly ? month : year;
+  const title = `${reportNames[tab]} · ${period}`;
+  const isDispatch = tab === 1;
 
   const valid = monthly
     ? /^20\d{2}-(0[1-9]|1[0-2])$/.test(period)
@@ -256,15 +310,32 @@ function ShipmentAnalysis({ tab }) {
       ? result
       : null;
 
-  const dispatch = current?.data?.dispatch ?? [];
-  const mixing = current?.data?.mixing ?? [];
+  const data = current?.data;
+  const dispatch = data?.dispatch ?? [];
+  const mixing = data?.mixing ?? [];
+
   const cartons = dispatch.reduce((total, row) => total + row.cartons, 0);
   const pieces = dispatch.reduce((total, row) => total + row.pieces, 0);
 
+  const canPreview = Boolean(data) && (isDispatch || cartons > 0);
+
+  function handlePreview() {
+    if (!canPreview || !reportRef.current) return;
+
+    setPreviewError(null);
+
+    try {
+      openReportPreview(reportRef.current, title);
+    } catch (err) {
+      setPreviewError({
+        title,
+        message: err.message || "Could not open the report preview.",
+      });
+    }
+  }
+
   return (
     <Stack spacing={1.5} sx={{ minWidth: 0 }}>
-      <style>{printStyles}</style>
-
       <Box
         sx={{
           display: "grid",
@@ -279,13 +350,8 @@ function ShipmentAnalysis({ tab }) {
             width: "100%",
             minWidth: 0,
           },
-          "& .MuiInputBase-root, & > .MuiButton-root": {
-            height: 40,
-          },
-          "& > .MuiButton-root": {
-            whiteSpace: "nowrap",
-            px: 2,
-          },
+          "& .MuiInputBase-root, & > .MuiButton-root": { height: 40 },
+          "& > .MuiButton-root": { whiteSpace: "nowrap", px: 2 },
         }}
       >
         <TextField
@@ -315,38 +381,63 @@ function ShipmentAnalysis({ tab }) {
             label="Year"
             value={year}
             onChange={(event) => setYear(event.target.value)}
-            slotProps={{ htmlInput: { maxLength: 4, inputMode: "numeric" } }}
+            slotProps={{
+              htmlInput: { maxLength: 4, inputMode: "numeric" },
+            }}
           />
         )}
 
         <Button
           variant="outlined"
           disabled={!valid || !current}
-          onClick={() => setRefreshVersion((previous) => previous + 1)}
+          onClick={() => {
+            setPreviewError(null);
+            setRefreshVersion((value) => value + 1);
+          }}
         >
           Refresh
         </Button>
 
         <Button
           variant="contained"
-          disabled={cartons === 0}
-          onClick={() => window.print()}
+          disabled={!canPreview}
+          onClick={handlePreview}
         >
-          Print report
+          Preview report
         </Button>
       </Box>
 
-      <Paper id="shipment-report" variant="outlined" sx={{ p: 2, minWidth: 0 }}>
+      {previewError?.title === title && (
+        <Alert severity="warning" onClose={() => setPreviewError(null)}>
+          {previewError.message}
+        </Alert>
+      )}
+
+      <Paper
+        ref={reportRef}
+        id="shipment-report"
+        variant="outlined"
+        sx={{ p: 2, minWidth: 0 }}
+      >
         <Typography variant="h5" fontWeight={700}>
-          {reportNames[tab]} · {period}
+          {title}
         </Typography>
+
+        {data && isDispatch && (
+          <DispatchSummary
+            summary={data.huSummary}
+            cartons={cartons}
+            pieces={pieces}
+            monthly={monthly}
+          />
+        )}
 
         {!valid ? (
           <Alert severity="info" sx={{ mt: 2 }}>
             Choose a valid month or year between 2000 and 2099.
           </Alert>
         ) : !current ? (
-          <LinearProgress sx={{ mt: 2 }} />
+          <LinearProgress sx={{ mt: 2 }} aria-label="Loading shipment report" />
         ) : current.error ? (
           <Alert severity="error" sx={{ mt: 2 }}>
             {current.error}
@@ -357,10 +448,12 @@ function ShipmentAnalysis({ tab }) {
           </Alert>
         ) : (
           <>
-            <Typography sx={{ my: 1.5 }}>
-              {numberFormat.format(cartons)} sent cartons ·{" "}
-              {numberFormat.format(pieces)} pieces
-            </Typography>
+            {!isDispatch && (
+              <Typography sx={{ my: 1.5 }}>
+                {numberFormat.format(cartons)} sent cartons ·{" "}
+                {numberFormat.format(pieces)} pieces
+              </Typography>
+            )}
 
             <ShipmentCharts
               tab={tab}
@@ -376,11 +469,12 @@ function ShipmentAnalysis({ tab }) {
                   bgcolor: "#173B59",
                   color: "white",
                   fontWeight: 700,
-                  whiteSpace: "nowrap",
+                  whiteSpace: isDispatch ? "normal" : "nowrap",
+                  lineHeight: 1.3,
                 },
               }}
             >
-              {tab === 1 ? (
+              {isDispatch ? (
                 <DispatchTable rows={dispatch} monthly={monthly} />
               ) : (
                 <MixingTable rows={mixing} />
@@ -388,8 +482,8 @@ function ShipmentAnalysis({ tab }) {
             </TableContainer>
 
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-              {tab === 1
-                ? "Dates use Sri Lanka time. Average fill counts each sent carton once. Shipping mode comes from the carton’s stock record."
+              {isDispatch
+                ? "Dates use Sri Lanka time. Each row counts original HUs for its shipping mode and dispatch period. An HU appearing in several rows counts once in the headline total. Average fill counts each sent box once."
                 : "Each sent carton belongs to one SKU group. Unknown means its saved SKU details are missing or incomplete."}
             </Typography>
           </>
@@ -417,7 +511,9 @@ export default function Reports() {
         ))}
       </Tabs>
 
-      {tab === 0 ? <DailyReports /> : <ShipmentAnalysis tab={tab} />}
+      {tab === 0 && <DailyHUOutReport />}
+      {(tab === 1 || tab === 2) && <ShipmentAnalysis tab={tab} />}
+      {tab === 3 && <DailyReports />}
     </Stack>
   );
 }

@@ -1,5 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
@@ -13,147 +12,22 @@ import {
 } from "@mui/material";
 
 import api from "../services/api.js";
+import openReportPreview from "../utils/openReportPreview.js";
+import DailySentReportSheet from "./DailySentReportSheet.jsx";
 import "./DailyHUOutReport.css";
 
-const numbers = new Intl.NumberFormat("en-GB", {
-  maximumFractionDigits: 2,
-});
-
-const displayDay = new Intl.DateTimeFormat("en-GB", {
-  day: "2-digit",
-  month: "short",
+const dateFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Colombo",
   year: "numeric",
-  timeZone: "UTC",
+  month: "2-digit",
+  day: "2-digit",
 });
 
 function sriLankaToday() {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Colombo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
+  const parts = dateFormatter.formatToParts(new Date());
+  const part = (type) => parts.find((item) => item.type === type).value;
 
-  const get = (type) => parts.find((part) => part.type === type).value;
-  return `${get("year")}-${get("month")}-${get("day")}`;
-}
-
-function ReportSheet({ report }) {
-  const date = displayDay.format(new Date(`${report.date}T00:00:00Z`));
-  const { summary, cartons } = report;
-
-  return (
-    <section className="huout-sheet">
-      <header>
-        <div className="huout-company">OMEGALINE | IBMS</div>
-        <h2>Daily HU-Out report</h2>
-        <p>{date} · Sri Lanka time</p>
-      </header>
-
-      <div className="huout-totals">
-        <span>
-          <strong>{numbers.format(summary.cartons)}</strong> cartons
-        </span>
-        <span>
-          <strong>{numbers.format(summary.batches)}</strong> batches
-        </span>
-        <span>
-          <strong>{numbers.format(summary.pieces)}</strong> pieces
-        </span>
-        <span>
-          <strong>{numbers.format(summary.contentLines)}</strong> saved contents
-          lines
-        </span>
-      </div>
-
-      {cartons.length === 0 ? (
-        <p>No stock was sent on this date.</p>
-      ) : (
-        <div className="huout-table-wrap">
-          <table aria-label="Daily sent carton contents">
-            <thead>
-              <tr>
-                <th>Sent time</th>
-                <th>Carton HU</th>
-                <th>Original HU</th>
-                <th>PO number</th>
-                <th>SKU</th>
-                <th className="num">Line pieces</th>
-                <th className="num">Carton pieces</th>
-                <th className="num">Carton fill</th>
-              </tr>
-            </thead>
-
-            {cartons.map((carton, index) => {
-              const firstInBatch =
-                index === 0 || cartons[index - 1].batchId !== carton.batchId;
-
-              return (
-                <tbody key={`${carton.batchId}/${carton.hu}`}>
-                  {firstInBatch && (
-                    <tr className="huout-batch">
-                      <th colSpan={8} scope="rowgroup">
-                        Batch ID · {carton.batchId}
-                      </th>
-                    </tr>
-                  )}
-
-                  {carton.lines.length === 0 ? (
-                    <tr className="huout-carton-start">
-                      <td>{carton.sentTime}</td>
-                      <td className="huout-id">{carton.hu}</td>
-                      <td colSpan={4}>
-                        Contents breakdown unavailable for this send
-                      </td>
-                      <td className="num">{numbers.format(carton.pieces)}</td>
-                      <td className="num">{numbers.format(carton.fill)}%</td>
-                    </tr>
-                  ) : (
-                    carton.lines.map((line, lineIndex) => (
-                      <tr
-                        key={line.hu}
-                        className={lineIndex === 0 ? "huout-carton-start" : ""}
-                      >
-                        {lineIndex === 0 && (
-                          <Fragment>
-                            <td rowSpan={carton.lines.length}>
-                              {carton.sentTime}
-                            </td>
-                            <td
-                              rowSpan={carton.lines.length}
-                              className="huout-id"
-                            >
-                              {carton.hu}
-                            </td>
-                          </Fragment>
-                        )}
-
-                        <td className="huout-id">{line.hu}</td>
-                        <td>{line.po || "—"}</td>
-                        <td>{line.sku || "—"}</td>
-                        <td className="num">{numbers.format(line.pieces)}</td>
-
-                        {lineIndex === 0 && (
-                          <Fragment>
-                            <td rowSpan={carton.lines.length} className="num">
-                              {numbers.format(carton.pieces)}
-                            </td>
-                            <td rowSpan={carton.lines.length} className="num">
-                              {numbers.format(carton.fill)}%
-                            </td>
-                          </Fragment>
-                        )}
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              );
-            })}
-          </table>
-        </div>
-      )}
-    </section>
-  );
+  return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
 export default function DailyHUOutReport() {
@@ -162,39 +36,43 @@ export default function DailyHUOutReport() {
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [previewError, setPreviewError] = useState("");
   const [revision, setRevision] = useState(0);
+
+  const reportRef = useRef(null);
+  const currentReport = open && report?.date === date ? report : null;
+  const canPreview = !loading && Boolean(currentReport?.cartons.length);
 
   useEffect(() => {
     if (!open || !date) return;
 
     const controller = new AbortController();
 
-    async function load() {
+    async function loadReport() {
       setLoading(true);
       setError("");
       setReport(null);
 
       try {
-        const response = await api.get("/hu-out/daily-report", {
+        const { data } = await api.get("/hu-out/daily-report", {
           params: { date },
           signal: controller.signal,
         });
 
         if (controller.signal.aborted) return;
 
-        const body = response.data;
         if (
-          body?.status !== "success" ||
-          body.date !== date ||
-          !body.summary ||
-          !Array.isArray(body.cartons)
+          data?.status !== "success" ||
+          data.date !== date ||
+          !data.summary ||
+          !Array.isArray(data.cartons)
         ) {
           throw new Error(
             "The server returned an invalid daily HU-Out report.",
           );
         }
 
-        setReport(body);
+        setReport(data);
       } catch (err) {
         if (controller.signal.aborted) return;
 
@@ -204,27 +82,55 @@ export default function DailyHUOutReport() {
             "Could not load the daily HU-Out report.",
         );
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }
 
-    load();
+    loadReport();
     return () => controller.abort();
   }, [open, date, revision]);
-
-  const currentReport = open && report?.date === date ? report : null;
 
   function openReport() {
     setReport(null);
     setError("");
+    setPreviewError("");
+    setLoading(Boolean(date));
     setOpen(true);
   }
 
   function changeDate(event) {
+    const nextDate = event.target.value;
+
+    setDate(nextDate);
     setReport(null);
     setError("");
-    setLoading(false);
-    setDate(event.target.value);
+    setPreviewError("");
+    setLoading(Boolean(nextDate));
+  }
+
+  function refreshReport() {
+    setReport(null);
+    setError("");
+    setPreviewError("");
+    setLoading(true);
+    setRevision((value) => value + 1);
+  }
+
+  function handlePreview() {
+    if (!canPreview || !reportRef.current) return;
+
+    const title = `Daily HU-Out report · ${currentReport.date}`;
+    setPreviewError("");
+
+    try {
+      openReportPreview(reportRef.current, title);
+    } catch (err) {
+      setPreviewError(
+        err?.message || "Could not open the daily HU-Out report preview.",
+      );
+    }
   }
 
   return (
@@ -238,8 +144,11 @@ export default function DailyHUOutReport() {
         onClose={() => setOpen(false)}
         fullWidth
         maxWidth="xl"
+        aria-labelledby="daily-hu-out-report-title"
       >
-        <DialogTitle>Daily HU-Out report</DialogTitle>
+        <DialogTitle id="daily-hu-out-report-title">
+          Daily HU-Out report
+        </DialogTitle>
 
         <DialogContent dividers>
           <Stack spacing={2}>
@@ -259,7 +168,7 @@ export default function DailyHUOutReport() {
               <Button
                 variant="outlined"
                 disabled={loading || !date}
-                onClick={() => setRevision((value) => value + 1)}
+                onClick={refreshReport}
               >
                 Refresh
               </Button>
@@ -267,40 +176,28 @@ export default function DailyHUOutReport() {
 
             {loading && <LinearProgress aria-label="Loading daily report" />}
             {error && <Alert severity="error">{error}</Alert>}
-            {currentReport && <ReportSheet report={currentReport} />}
+            {previewError && <Alert severity="warning">{previewError}</Alert>}
+
+            {currentReport && (
+              <div ref={reportRef}>
+                <DailySentReportSheet report={currentReport} />
+              </div>
+            )}
           </Stack>
         </DialogContent>
 
         <DialogActions>
           <Button onClick={() => setOpen(false)}>Close</Button>
+
           <Button
             variant="contained"
-            disabled={loading || !currentReport?.cartons.length}
-            onClick={() => window.print()}
+            disabled={!canPreview}
+            onClick={handlePreview}
           >
-            Print / Save PDF
+            Preview report
           </Button>
         </DialogActions>
       </Dialog>
-
-      {currentReport &&
-        createPortal(
-          <div className="huout-print-root">
-            <style>
-              {`@media print {
-                @page { size: A4 landscape; margin: 10mm; }
-                html, body {
-                  height: auto !important;
-                  overflow: visible !important;
-                }
-                body > :not(.huout-print-root) { display: none !important; }
-                body > .huout-print-root { display: block !important; }
-              }`}
-            </style>
-            <ReportSheet report={currentReport} />
-          </div>,
-          document.body,
-        )}
     </>
   );
 }

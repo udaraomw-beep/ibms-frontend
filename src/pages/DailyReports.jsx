@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Box,
@@ -19,6 +19,7 @@ import {
 } from "@mui/material";
 
 import api from "../services/api.js";
+import openReportPreview from "../utils/openReportPreview.js";
 import DailyShipmentChart from "./DailyShipmentChart.jsx";
 
 const numberFormat = new Intl.NumberFormat("en-GB");
@@ -53,121 +54,116 @@ function displayDate(value) {
   return dateFormat.format(new Date(`${value}T00:00:00Z`));
 }
 
+function formatCount(value) {
+  return Number.isSafeInteger(value) && value >= 0
+    ? numberFormat.format(value)
+    : "—";
+}
+
 const reportStyles = `
-  .ibms-report-print-heading {
+  #ibms-monthly-report .daily-preview-heading {
     display: none;
   }
 
-  @media print {
-    @page {
-      size: A4 landscape;
-      margin: 12mm;
-    }
+  #ibms-monthly-report[data-preview] {
+    width: 277mm !important;
+    min-width: 277mm !important;
+    max-width: 277mm !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    box-sizing: border-box;
+    background: white;
+  }
 
-    /* Follow the report through the app layout and hide sibling panels. */
-    body *:has(#ibms-monthly-report) > :not(:has(#ibms-monthly-report)):not(#ibms-monthly-report),
-    body > :not(:has(#ibms-monthly-report)):not(#ibms-monthly-report) {
-      display: none !important;
-    }
+  #ibms-monthly-report[data-preview] .daily-preview-heading {
+    display: block;
+  }
 
-    html,
-    body,
-    body *:has(#ibms-monthly-report),
-    #ibms-monthly-report {
-      display: block !important;
-      position: static !important;
-      width: auto !important;
-      min-width: 0 !important;
-      max-width: none !important;
-      height: auto !important;
-      min-height: 0 !important;
-      max-height: none !important;
-      overflow: visible !important;
-      margin: 0 !important;
-      padding: 0 !important;
-      transform: none !important;
-      background: white !important;
-    }
+  #ibms-monthly-report[data-preview] .daily-table-panel,
+  #ibms-monthly-report[data-preview] .MuiTableContainer-root {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
 
-    #ibms-monthly-report {
-      color: #111;
-      print-color-adjust: exact;
-      -webkit-print-color-adjust: exact;
-    }
+  #ibms-monthly-report[data-preview] th {
+    position: static !important;
+  }
 
-    #ibms-monthly-report .ibms-report-print-heading {
-      display: block;
-      margin-bottom: 4mm;
-    }
+  #ibms-monthly-report[data-preview] .MuiToggleButtonGroup-root {
+    display: none !important;
+  }
 
-    #ibms-monthly-report .ibms-report-panel {
-      margin: 0 0 3mm !important;
-      box-shadow: none;
-    }
+  #ibms-monthly-report[data-preview] ol {
+    width: 100% !important;
+    min-width: 0 !important;
+    gap: 2px !important;
+  }
 
-    /* Keep the chart and its title together. */
-    #ibms-monthly-report .ibms-report-chart {
-      break-inside: avoid;
-    }
-
-    /* The chart's caption identifies the active metric on paper. */
-    #ibms-monthly-report .ibms-report-chart .MuiToggleButtonGroup-root {
-      display: none !important;
-    }
-
-    /* Fit a 31-day chart across the printable page. */
-    #ibms-monthly-report .ibms-report-chart ol {
-      width: 100% !important;
-      min-width: 0 !important;
-      gap: 2px !important;
-    }
-
-    #ibms-monthly-report .ibms-report-chart li {
-      flex: 1 1 0 !important;
-      min-width: 0 !important;
-    }
-
-    #ibms-monthly-report .ibms-report-chart li .MuiTypography-caption {
-      font-size: 8pt;
-    }
-
-    /* Release the on-screen scroll area so every table row can print. */
-    #ibms-monthly-report .ibms-report-table-panel,
-    #ibms-monthly-report .MuiTableContainer-root {
-      display: block !important;
-      height: auto !important;
-      max-height: none !important;
-      overflow: visible !important;
-    }
-
-    #ibms-monthly-report thead {
-      display: table-header-group;
-    }
-
-    #ibms-monthly-report tr {
-      break-inside: avoid;
-    }
-
-    #ibms-monthly-report th {
-      position: static !important;
-    }
-
-    #ibms-monthly-report th,
-    #ibms-monthly-report td {
-      padding: 3px 8px;
-      font-size: 9pt;
-    }
+  #ibms-monthly-report[data-preview] li {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
   }
 `;
 
-export default function Reports() {
+function MonthSummary({ totals }) {
+  return (
+    <Paper variant="outlined" sx={{ px: 1.5, py: 1 }}>
+      <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 0.5 }}>
+        Month total
+      </Typography>
+
+      <Box
+        sx={{
+          display: "flex",
+          flexWrap: "wrap",
+          columnGap: 3,
+          rowGap: 0.5,
+        }}
+      >
+        <Typography component="span" variant="body2">
+          {totals.boxesMissingHuDetails > 0 ? "Total HUs (known)" : "Total HUs"}
+          : <strong>{formatCount(totals.totalHus)}</strong>
+        </Typography>
+
+        <Typography component="span" variant="body2">
+          Nested HUs (boxes sent):{" "}
+          <strong>{formatCount(totals.nestedHus ?? totals.cartons)}</strong>
+        </Typography>
+
+        <Typography component="span" variant="body2">
+          Boxes missing HU details:{" "}
+          <strong>{formatCount(totals.boxesMissingHuDetails)}</strong>
+        </Typography>
+
+        <Typography component="span" variant="body2">
+          Batches: <strong>{formatCount(totals.batches)}</strong>
+        </Typography>
+
+        <Typography component="span" variant="body2">
+          Pieces: <strong>{formatCount(totals.pieces)}</strong>
+        </Typography>
+      </Box>
+
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
+        Each recorded original HU counts once per day and once in the month
+        total, even when its pieces were sent on several days.
+      </Typography>
+    </Paper>
+  );
+}
+
+export default function DailyReports() {
   const [month, setMonth] = useState(currentSriLankaMonth);
   const [sentDaysOnly, setSentDaysOnly] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [previewError, setPreviewError] = useState("");
 
+  const reportRef = useRef(null);
   const validMonth = /^20\d{2}-(0[1-9]|1[0-2])$/.test(month);
 
   useEffect(() => {
@@ -182,29 +178,27 @@ export default function Reports() {
 
     async function loadReport() {
       setLoading(true);
-      setError("");
       setReport(null);
+      setError("");
 
       try {
-        const response = await api.get("/reports/daily-sent", {
+        const { data } = await api.get("/reports/daily-sent", {
           params: { month },
           signal: controller.signal,
         });
 
         if (controller.signal.aborted) return;
 
-        const body = response.data;
-
         if (
-          body?.status !== "success" ||
-          body.month !== month ||
-          !body.totals ||
-          !Array.isArray(body.days)
+          data?.status !== "success" ||
+          data.month !== month ||
+          !data.totals ||
+          !Array.isArray(data.days)
         ) {
           throw new Error("The server returned an invalid daily report.");
         }
 
-        setReport(body);
+        setReport(data);
       } catch (err) {
         if (controller.signal.aborted) return;
 
@@ -229,16 +223,49 @@ export default function Reports() {
     ? days.filter((day) => day.cartons > 0)
     : days;
 
+  // The chart and table share the same filtered daily records.
+  // Keep all API counts, including totalHus, nestedHus and missing details.
   const chartRows = visibleDays.map((day) => ({
+    ...day,
     dateLabel: displayDate(day.date),
     dayLabel: day.date.slice(8, 10),
-    cartons: day.cartons,
-    batches: day.batches,
-    pieces: day.pieces,
   }));
 
+  const title = validMonth
+    ? `Stock sent report — ${monthFormat.format(new Date(`${month}-01T00:00:00Z`))}`
+    : "Stock sent report";
+
+  const hasMissingDetails = visibleDays.some(
+    (day) => day.boxesMissingHuDetails > 0,
+  );
+
   function refresh() {
+    setPreviewError("");
+    setLoading(true);
     setRefreshVersion((previous) => previous + 1);
+  }
+
+  function handlePreview() {
+    const sheet = reportRef.current;
+    if (!sheet || !currentReport || loading) return;
+
+    setPreviewError("");
+
+    const tableContainer = sheet.querySelector(".MuiTableContainer-root");
+    const previousScrollTop = tableContainer?.scrollTop ?? 0;
+
+    try {
+      sheet.setAttribute("data-preview", "");
+      openReportPreview(sheet, title);
+    } catch (err) {
+      setPreviewError(err.message || "Could not open the report preview.");
+    } finally {
+      sheet.removeAttribute("data-preview");
+
+      if (tableContainer) {
+        tableContainer.scrollTop = previousScrollTop;
+      }
+    }
   }
 
   return (
@@ -260,7 +287,10 @@ export default function Reports() {
             label="Report month"
             size="small"
             value={month}
-            onChange={(event) => setMonth(event.target.value)}
+            onChange={(event) => {
+              setPreviewError("");
+              setMonth(event.target.value);
+            }}
             error={!validMonth}
             helperText={!validMonth ? "Select a month from 2000 to 2099." : ""}
             slotProps={{
@@ -292,10 +322,10 @@ export default function Reports() {
 
           <Button
             variant="contained"
-            onClick={() => window.print()}
+            onClick={handlePreview}
             disabled={loading || !currentReport}
           >
-            Print report
+            Preview report
           </Button>
         </Stack>
       </Paper>
@@ -315,13 +345,23 @@ export default function Reports() {
         </Alert>
       )}
 
+      {previewError && (
+        <Alert severity="warning" onClose={() => setPreviewError("")}>
+          {previewError}
+        </Alert>
+      )}
+
       {currentReport && (
-        <Stack id="ibms-monthly-report" spacing={1.5} sx={{ minWidth: 0 }}>
-          <Box className="ibms-report-print-heading">
+        <Stack
+          ref={reportRef}
+          id="ibms-monthly-report"
+          spacing={1.5}
+          sx={{ minWidth: 0 }}
+        >
+          <Box className="daily-preview-heading">
             <Typography variant="overline">Omegaline | IBMS</Typography>
             <Typography component="h1" variant="h5" fontWeight={700}>
-              Stock sent report —{" "}
-              {monthFormat.format(new Date(`${month}-01T00:00:00Z`))}
+              {title}
             </Typography>
             <Typography variant="body2">
               {sentDaysOnly ? "Only days with Send Stock" : "All calendar days"}
@@ -329,30 +369,14 @@ export default function Reports() {
             </Typography>
           </Box>
 
-          <Paper
-            className="ibms-report-panel"
-            variant="outlined"
-            sx={{ px: 1.5, py: 1 }}
-          >
-            <Typography variant="body2">
-              <strong>Month total</strong>
-              {" · "}Cartons:{" "}
-              {numberFormat.format(currentReport.totals.cartons)}
-              {" · "}Batches:{" "}
-              {numberFormat.format(currentReport.totals.batches)}
-              {" · "}Pieces: {numberFormat.format(currentReport.totals.pieces)}
-            </Typography>
-          </Paper>
+          <MonthSummary totals={currentReport.totals} />
 
-          <Box
-            className="ibms-report-panel ibms-report-chart"
-            sx={{ minWidth: 0 }}
-          >
+          <Box sx={{ minWidth: 0 }}>
             <DailyShipmentChart rows={chartRows} />
           </Box>
 
           <Paper
-            className="ibms-report-panel ibms-report-table-panel"
+            className="daily-table-panel"
             variant="outlined"
             sx={{ overflow: "hidden" }}
           >
@@ -370,15 +394,21 @@ export default function Reports() {
                   <TableRow
                     sx={{
                       "& th": {
-                        backgroundColor: "#173B59",
+                        bgcolor: "#173B59",
                         color: "white",
                         fontWeight: 700,
-                        whiteSpace: "nowrap",
+                        lineHeight: 1.3,
                       },
                     }}
                   >
                     <TableCell>Sent date (Sri Lanka)</TableCell>
-                    <TableCell align="right">Cartons</TableCell>
+                    <TableCell align="right">
+                      {hasMissingDetails ? "Total HUs (known)" : "Total HUs"}
+                    </TableCell>
+                    <TableCell align="right">Nested HUs (boxes sent)</TableCell>
+                    <TableCell align="right">
+                      Boxes missing HU details
+                    </TableCell>
                     <TableCell align="right">Batches</TableCell>
                     <TableCell align="right">Pieces</TableCell>
                   </TableRow>
@@ -387,22 +417,30 @@ export default function Reports() {
                 <TableBody>
                   {visibleDays.map((day) => (
                     <TableRow key={day.date} hover>
-                      <TableCell>{displayDate(day.date)}</TableCell>
-                      <TableCell align="right">
-                        {numberFormat.format(day.cartons)}
+                      <TableCell sx={{ whiteSpace: "nowrap" }}>
+                        {displayDate(day.date)}
                       </TableCell>
                       <TableCell align="right">
-                        {numberFormat.format(day.batches)}
+                        {formatCount(day.totalHus)}
                       </TableCell>
                       <TableCell align="right">
-                        {numberFormat.format(day.pieces)}
+                        {formatCount(day.nestedHus ?? day.cartons)}
+                      </TableCell>
+                      <TableCell align="right">
+                        {formatCount(day.boxesMissingHuDetails)}
+                      </TableCell>
+                      <TableCell align="right">
+                        {formatCount(day.batches)}
+                      </TableCell>
+                      <TableCell align="right">
+                        {formatCount(day.pieces)}
                       </TableCell>
                     </TableRow>
                   ))}
 
                   {visibleDays.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={4} align="center" sx={{ py: 3 }}>
+                      <TableCell colSpan={6} align="center" sx={{ py: 3 }}>
                         No Send Stock recorded for this month.
                       </TableCell>
                     </TableRow>

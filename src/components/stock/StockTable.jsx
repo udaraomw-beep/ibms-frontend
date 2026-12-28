@@ -143,10 +143,7 @@ function FillBar({ value }) {
     percentage > 120 ? "#DC2626" : percentage >= 85 ? "#0D9488" : "#D97706";
 
   return (
-    <Tooltip
-      title={`${percentage.toFixed(2)}% estimated utilization. Not mixing approval.`}
-      arrow
-    >
+    <Tooltip title={`This box is about ${percentage.toFixed(0)}% full`} arrow>
       <Box sx={{ minWidth: 70 }}>
         <Typography
           sx={{ fontSize: 11, fontWeight: 600, lineHeight: 1.2, color }}

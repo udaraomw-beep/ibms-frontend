@@ -1,39 +1,55 @@
-.huout-print-root {
-  display: none;
+/* frontend/src/pages/DailyHUOutReport.css */
+
+/* The dialog shows the screen copy. The portal holds the print copy. */
+@media screen {
+  body > .huout-print-root {
+    display: none !important;
+  }
 }
 
 .huout-sheet {
-  color: #172f40;
-  background: white;
-  font-family: Arial, sans-serif;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 16px;
+  background: #fff;
+  color: #172b39;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.huout-sheet header {
+  margin-bottom: 12px;
 }
 
 .huout-company {
-  font-size: 12px;
+  color: #173b59;
   font-weight: 700;
-  color: #176e69;
 }
 
 .huout-sheet h2 {
-  margin: 5px 0;
-  font-size: 23px;
+  margin: 4px 0;
+  font-size: 22px;
+  line-height: 1.2;
 }
 
 .huout-sheet header p {
-  margin: 0 0 12px;
+  margin: 0;
 }
 
 .huout-totals {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 24px;
-  padding: 10px 0;
-  margin-bottom: 10px;
-  border-top: 2px solid #16746f;
-  border-bottom: 1px solid #b8c7ce;
+  gap: 6px 20px;
+  margin: 12px 0;
+  padding: 8px 0;
+  border-top: 1px solid #bcc8d0;
+  border-bottom: 1px solid #bcc8d0;
 }
 
 .huout-table-wrap {
+  max-width: 100%;
   overflow-x: auto;
 }
 
@@ -46,61 +62,127 @@
 .huout-sheet th,
 .huout-sheet td {
   padding: 6px 8px;
-  border: 1px solid #c8d2d8;
+  border: 1px solid #c5cfd6;
   text-align: left;
   vertical-align: top;
 }
 
 .huout-sheet thead th {
   background: #173b59;
-  color: white;
-}
-
-.huout-sheet .huout-batch th {
-  background: #eaf1f4;
-  color: #173b59;
-}
-
-.huout-sheet .huout-carton-start td {
-  border-top: 1.5px solid #879ca8;
-}
-
-.huout-sheet .huout-id,
-.huout-sheet .num {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+  color: #fff;
+  font-weight: 700;
 }
 
 .huout-sheet .num {
   text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.huout-sheet .huout-id {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.huout-sheet .huout-batch th {
+  background: #eaf0f4;
+  color: #173b59;
+}
+
+.huout-sheet .huout-carton-start > td {
+  border-top: 2px solid #a3b2bd;
 }
 
 @media print {
-  .huout-print-root .huout-table-wrap {
-    overflow: visible;
+  /* Apply this page format only to the daily report. */
+  @page daily-hu-out {
+    size: A4 landscape;
+    margin: 10mm;
   }
 
-  .huout-print-root .huout-sheet {
-    color: black;
+  html:has(> body > .huout-print-root),
+  body:has(> .huout-print-root) {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+
+  /* Hide the dashboard and MUI dialog only when a print copy exists. */
+  body:has(> .huout-print-root) > :not(.huout-print-root) {
+    display: none !important;
+  }
+
+  body > .huout-print-root {
+    page: daily-hu-out;
+    display: block !important;
+    position: static !important;
+    inset: auto !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    transform: none !important;
+    contain: none !important;
+    color: #000;
+    background: #fff;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
 
-  .huout-print-root table {
-    font-size: 9pt;
+  body > .huout-print-root .huout-sheet,
+  body > .huout-print-root .huout-table-wrap {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
   }
 
-  .huout-print-root th,
-  .huout-print-root td {
-    padding: 3px 5px;
+  .huout-print-root table {
+    width: 100%;
+    min-width: 0;
+    border-collapse: collapse;
+    font-size: 9pt;
   }
 
   .huout-print-root thead {
     display: table-header-group;
   }
 
-  .huout-print-root tbody,
+  .huout-print-root tbody {
+    display: table-row-group;
+    break-inside: auto;
+  }
+
   .huout-print-root tr {
     break-inside: avoid;
+  }
+
+  .huout-print-root th,
+  .huout-print-root td {
+    position: static;
+    padding: 1.3mm;
+    border: 1px solid #888;
+  }
+
+  .huout-print-root .huout-batch {
+    break-after: avoid;
   }
 }

@@ -1,18 +1,11 @@
-import { Box, Typography } from "@mui/material";
+import { useState } from "react";
+import { Box, Checkbox, FormControlLabel, Typography } from "@mui/material";
 
-const AIR = "#1267A5";
-const SEA = "#D56916";
+const number = new Intl.NumberFormat("en-GB", {
+  maximumFractionDigits: 1,
+});
 
-const skuGroups = [
-  { key: "1", label: "1 SKU", color: "#1267A5" },
-  { key: "2", label: "2 SKUs", color: "#007F73" },
-  { key: "3", label: "3 SKUs", color: "#8056AA" },
-  { key: "4", label: "4 SKUs", color: "#C76712" },
-  { key: "5", label: "5+ SKUs", color: "#B84369" },
-  { key: "unknown", label: "Unknown", color: "#657482" },
-];
-
-const months = [
+const monthNames = [
   "Jan",
   "Feb",
   "Mar",
@@ -27,12 +20,24 @@ const months = [
   "Dec",
 ];
 
-const number = new Intl.NumberFormat("en-GB", {
-  maximumFractionDigits: 1,
-});
+const skuGroups = [
+  { key: "1", label: "1 SKU", color: "#1267A5" },
+  { key: "2", label: "2 SKUs", color: "#007F73" },
+  { key: "3", label: "3 SKUs", color: "#8056AA" },
+  { key: "4", label: "4 SKUs", color: "#C76712" },
+  { key: "5", label: "5+ SKUs", color: "#B84369" },
+  { key: "unknown", label: "Unknown", color: "#657482" },
+];
+
+const fillSeries = [
+  { key: "AIR", label: "AIR", color: "#1267A5" },
+  { key: "SEA", label: "SEA", color: "#D56916" },
+];
 
 const chartStyles = `
   .shipment-charts {
+    display: grid;
+    gap: 14px;
     margin: 16px 0 20px;
     min-width: 0;
   }
@@ -45,12 +50,13 @@ const chartStyles = `
     border-radius: 8px;
     background: white;
     color: #193449;
+    break-inside: avoid;
   }
 
   .shipment-chart-card figcaption {
+    margin-bottom: 4px;
     font-size: 1rem;
     font-weight: 700;
-    margin-bottom: 4px;
   }
 
   .shipment-chart-note {
@@ -59,23 +65,11 @@ const chartStyles = `
     font-size: 0.84rem;
   }
 
-  .shipment-chart-scroll {
-    overflow-x: auto;
-  }
-
-  .shipment-chart-svg {
-    display: block;
-    width: 100%;
-    height: auto;
-    font-family: Arial, sans-serif;
-    font-variant-numeric: tabular-nums;
-  }
-
   .shipment-chart-legend {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 16px;
+    gap: 6px 16px;
     margin: 6px 0 8px;
     font-size: 0.83rem;
   }
@@ -93,25 +87,22 @@ const chartStyles = `
     border-radius: 2px;
   }
 
-  @media screen {
-    .shipment-chart-print-only {
-      display: none;
-    }
+  .shipment-chart-scroll {
+    min-width: 0;
+    overflow-x: auto;
+  }
+
+  .shipment-chart-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    font-family: Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
   }
 
   @media print {
-    .shipment-charts {
-      margin: 4mm 0;
-    }
-
-    .shipment-chart-card,
-    .shipment-chart-print-only {
-      display: block !important;
-      break-inside: avoid;
+    .shipment-chart-card {
       page-break-inside: avoid;
-      margin: 0 0 3mm;
-      padding: 3mm;
-      border-radius: 0;
       print-color-adjust: exact;
       -webkit-print-color-adjust: exact;
     }
@@ -121,35 +112,40 @@ const chartStyles = `
     }
 
     .shipment-chart-svg {
-      width: 100% !important;
       min-width: 0 !important;
+      width: 100% !important;
     }
   }
 `;
 
 function getPeriods(period, monthly) {
   if (!monthly) {
-    return months.map((label, index) => ({
+    return monthNames.map((label, index) => ({
       key: `${period}-${String(index + 1).padStart(2, "0")}`,
       label,
     }));
   }
 
   const [year, month] = period.split("-").map(Number);
-  const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
 
-  return Array.from({ length: days }, (_, index) => ({
-    key: `${period}-${String(index + 1).padStart(2, "0")}`,
-    label: String(index + 1),
-  }));
+  return Array.from({ length: daysInMonth }, (_, index) => {
+    const day = index + 1;
+
+    return {
+      key: `${period}-${String(day).padStart(2, "0")}`,
+      label: String(day),
+    };
+  });
 }
 
-function ChartCard({ title, note, printOnly, children }) {
+function isCount(value) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+function ChartCard({ title, note, children }) {
   return (
-    <Box
-      component="figure"
-      className={`shipment-chart-card${printOnly ? " shipment-chart-print-only" : ""}`}
-    >
+    <Box component="figure" className="shipment-chart-card">
       <figcaption>{title}</figcaption>
       <p className="shipment-chart-note">{note}</p>
       {children}
@@ -157,144 +153,347 @@ function ChartCard({ title, note, printOnly, children }) {
   );
 }
 
-function FillChart({ dispatch, period, monthly, printOnly }) {
-  const periods = getPeriods(period, monthly);
-  const values = new Map();
-  let highest = 100;
+function Legend({ series, referenceLabel }) {
+  return (
+    <div className="shipment-chart-legend">
+      {series.map((item) => (
+        <span key={item.key}>
+          <i aria-hidden="true" style={{ backgroundColor: item.color }} />
+          {item.label}
+        </span>
+      ))}
 
-  for (const row of dispatch) {
-    if (row.mode !== "AIR" && row.mode !== "SEA") continue;
-    if (row.averageFill == null || !Number.isFinite(row.averageFill)) continue;
+      {referenceLabel && <span>{referenceLabel}</span>}
+    </div>
+  );
+}
 
-    values.set(`${row.period}/${row.mode}`, row.averageFill);
-    highest = Math.max(highest, row.averageFill);
+function getCountAxis(highest) {
+  const roughStep = Math.max(1, highest / 5);
+  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
+  const step = [1, 2, 5, 10]
+    .map((factor) => factor * magnitude)
+    .find((candidate) => candidate >= roughStep);
+
+  const max = Math.max(step, Math.ceil(highest / step) * step);
+  const ticks = [];
+
+  for (let tick = 0; tick <= max; tick += step) {
+    ticks.push(tick);
   }
 
-  const width = 1000;
-  const height = 238;
-  const left = 54;
-  const right = 12;
-  const top = 16;
-  const baseline = 200;
-  const plotWidth = width - left - right;
-  const plotHeight = baseline - top;
-  const slot = plotWidth / periods.length;
-  const barWidth = Math.min(22, slot * 0.32);
-  const maxFill = Math.ceil(highest / 25) * 25;
-  const tickStep = Math.max(25, Math.ceil(maxFill / 5 / 25) * 25);
-  const ticks = new Set([0, 100, maxFill]);
+  return { max, ticks };
+}
 
-  for (let value = tickStep; value < maxFill; value += tickStep) {
-    ticks.add(value);
+function getFillAxis(highest) {
+  const max = Math.ceil(Math.max(100, highest) / 25) * 25;
+  const step = Math.max(25, Math.ceil(max / 5 / 25) * 25);
+  const ticks = new Set([0, 100, max]);
+
+  for (let tick = step; tick < max; tick += step) {
+    ticks.add(tick);
   }
+
+  return { max, ticks: [...ticks].sort((a, b) => a - b) };
+}
+
+// Use one scale for every visible series. Center each group on its date.
+function GroupedBarChart({
+  periods,
+  valuesByPeriod,
+  series,
+  axis,
+  monthly,
+  percentage = false,
+  ariaLabel,
+}) {
+  const width = 1100;
+  const height = 260;
+  const left = 60;
+  const right = 14;
+  const top = percentage ? 16 : 36;
+  const baseline = 226;
+
+  const slot = (width - left - right) / periods.length;
+  const gap = 2;
+  const barWidth = Math.min(
+    23,
+    (slot * 0.88 - gap * (series.length - 1)) / series.length,
+  );
 
   function y(value) {
-    return baseline - (value / maxFill) * plotHeight;
+    return baseline - (value / axis.max) * (baseline - top);
+  }
+
+  function formatValue(value) {
+    return `${number.format(value)}${percentage ? "%" : ""}`;
   }
 
   return (
-    <ChartCard
-      title={`AIR vs SEA carton fill · ${period}`}
-      note={`Average fill per sent carton, by ${monthly ? "day" : "month"}. A gap means no recorded dispatch for that mode.`}
-      printOnly={printOnly}
-    >
-      {values.size === 0 ? (
-        <Typography variant="body2">
-          No AIR or SEA fill data for this period.
-        </Typography>
-      ) : (
-        <>
-          <div className="shipment-chart-legend">
-            <span>
-              <i style={{ background: AIR }} />
-              AIR
-            </span>
-            <span>
-              <i style={{ background: SEA }} />
-              SEA
-            </span>
-            <span>Dashed line = 100% full</span>
-          </div>
+    <div className="shipment-chart-scroll">
+      <svg
+        className="shipment-chart-svg"
+        style={{ minWidth: monthly ? 760 : 540 }}
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={ariaLabel}
+      >
+        {axis.ticks.map((tick) => {
+          const reference = percentage && tick === 100;
 
-          <div className="shipment-chart-scroll">
-            <svg
-              className="shipment-chart-svg"
-              style={{ minWidth: monthly ? 760 : 540 }}
-              viewBox={`0 0 ${width} ${height}`}
-              role="img"
-              aria-label={`Average AIR and SEA carton fill for ${period}. Exact values are available in the Dispatch and fill table.`}
-            >
-              {Array.from(ticks)
-                .sort((a, b) => a - b)
-                .map((tick) => (
-                  <g key={tick}>
-                    <line
-                      x1={left}
-                      x2={width - right}
-                      y1={y(tick)}
-                      y2={y(tick)}
-                      stroke={tick === 100 ? "#586B78" : "#DCE5EA"}
-                      strokeDasharray={tick === 100 ? "5 4" : undefined}
-                    />
-                    <text
-                      x={left - 8}
-                      y={y(tick) + 4}
-                      textAnchor="end"
-                      fontSize="12"
-                      fill="#435968"
-                    >
-                      {tick}%
-                    </text>
-                  </g>
-                ))}
+          return (
+            <g key={tick}>
+              <line
+                x1={left}
+                x2={width - right}
+                y1={y(tick)}
+                y2={y(tick)}
+                stroke={reference ? "#586B78" : "#DCE5EA"}
+                strokeDasharray={reference ? "5 4" : undefined}
+              />
+              <text
+                x={left - 8}
+                y={y(tick) + 4}
+                textAnchor="end"
+                fontSize="12"
+                fill="#435968"
+              >
+                {formatValue(tick)}
+              </text>
+            </g>
+          );
+        })}
 
-              {periods.map(({ key, label }, index) => {
-                const middle = left + (index + 0.5) * slot;
+        {periods.map(({ key, label }, index) => {
+          const middle = left + (index + 0.5) * slot;
+          const entry = valuesByPeriod.get(key);
+          const present = series.filter((item) => entry?.[item.key] != null);
+          const groupWidth =
+            present.length * barWidth + Math.max(0, present.length - 1) * gap;
+
+          return (
+            <g key={key}>
+              {present.map((item, seriesIndex) => {
+                const value = entry[item.key];
+                const x =
+                  middle - groupWidth / 2 + seriesIndex * (barWidth + gap);
+                const barTop = y(value);
+
+                // Separate labels vertically when adjacent bars are equal.
+                const labelOffset = 4 + (present.length - 1 - seriesIndex) * 10;
 
                 return (
-                  <g key={key}>
-                    {["AIR", "SEA"].map((mode) => {
-                      const value = values.get(`${key}/${mode}`);
-                      if (value === undefined) return null;
+                  <g key={item.key}>
+                    <title>{`${key} · ${item.label}: ${formatValue(value)}`}</title>
 
-                      const x =
-                        mode === "AIR" ? middle - barWidth - 1 : middle + 1;
+                    <rect
+                      x={x}
+                      y={value === 0 ? baseline - 1 : barTop}
+                      width={barWidth}
+                      height={Math.max(1, baseline - barTop)}
+                      fill={item.color}
+                    />
 
-                      return (
-                        <rect
-                          key={mode}
-                          x={x}
-                          y={value === 0 ? baseline - 1 : y(value)}
-                          width={barWidth}
-                          height={Math.max(1, baseline - y(value))}
-                          fill={mode === "AIR" ? AIR : SEA}
-                        >
-                          <title>{`${key} · ${mode} · ${number.format(value)}% fill`}</title>
-                        </rect>
-                      );
-                    })}
-
-                    <text
-                      x={middle}
-                      y={baseline + 19}
-                      textAnchor="middle"
-                      fontSize="12"
-                      fill="#304858"
-                    >
-                      {label}
-                    </text>
+                    {!percentage && (
+                      <text
+                        x={x + barWidth / 2}
+                        y={barTop - labelOffset}
+                        textAnchor="middle"
+                        fontSize={monthly ? 10 : 12}
+                        fontWeight="600"
+                        fill={item.color}
+                      >
+                        {number.format(value)}
+                      </text>
+                    )}
                   </g>
                 );
               })}
-            </svg>
-          </div>
+
+              <text
+                x={middle}
+                y={baseline + 20}
+                textAnchor="middle"
+                fontSize="12"
+                fill="#304858"
+              >
+                {label}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function HuComparisonChart({ dispatch, periods, period, monthly }) {
+  const [showMissing, setShowMissing] = useState(false);
+
+  const valuesByPeriod = new Map();
+  let highest = 0;
+  let hasMissingDetails = false;
+  let totalsUnavailable = false;
+
+  for (const row of dispatch) {
+    // The API repeats the combined counts on each shipping-mode row.
+    // Read them once per day/month to avoid double counting.
+    if (valuesByPeriod.has(row.period)) continue;
+
+    if (
+      !isCount(row.periodTotalHus) ||
+      !isCount(row.periodNestedHus) ||
+      !isCount(row.periodBoxesMissingHuDetails)
+    ) {
+      totalsUnavailable = true;
+      break;
+    }
+
+    valuesByPeriod.set(row.period, {
+      totalHus: row.periodTotalHus,
+      nestedHus: row.periodNestedHus,
+      missingBoxes: row.periodBoxesMissingHuDetails,
+    });
+
+    highest = Math.max(
+      highest,
+      row.periodTotalHus,
+      row.periodNestedHus,
+      showMissing ? row.periodBoxesMissingHuDetails : 0,
+    );
+
+    if (row.periodBoxesMissingHuDetails > 0) {
+      hasMissingDetails = true;
+    }
+  }
+
+  const series = [
+    {
+      key: "totalHus",
+      label: hasMissingDetails ? "Total HUs (known)" : "Total HUs",
+      color: "#2863C6",
+    },
+    {
+      key: "nestedHus",
+      label: "Nested HUs (boxes sent)",
+      color: "#087F76",
+    },
+  ];
+
+  if (showMissing) {
+    series.push({
+      key: "missingBoxes",
+      label: "Boxes missing HU details",
+      color: "#AF590C",
+    });
+  }
+
+  const interval = monthly ? "day" : "month";
+
+  return (
+    <ChartCard
+      title={`Total HUs and Nested HUs per ${interval} · ${period}`}
+      note={`Each original HU counts once per ${interval} across all shipping modes. A gap means no boxes were sent.`}
+    >
+      {totalsUnavailable ? (
+        <Typography variant="body2">
+          Combined HU counts are unavailable. Refresh the report after updating
+          the shipment-analysis backend.
+        </Typography>
+      ) : valuesByPeriod.size === 0 ? (
+        <Typography variant="body2">
+          No boxes were sent during this period.
+        </Typography>
+      ) : (
+        <>
+          {/* The existing PDF helper uses html2canvas. Omit the interactive
+              checkbox from its capture while retaining the selected legend. */}
+          <Box
+            data-html2canvas-ignore="true"
+            sx={{ displayPrint: "none", mb: 0.5 }}
+          >
+            <FormControlLabel
+              control={
+                <Checkbox
+                  size="small"
+                  checked={showMissing}
+                  onChange={(event) => setShowMissing(event.target.checked)}
+                />
+              }
+              label="Show boxes missing HU details"
+            />
+          </Box>
+
+          <Legend series={series} />
+
+          {hasMissingDetails && (
+            <p className="shipment-chart-note">
+              The blue bars count recorded original HU numbers.
+              {showMissing &&
+                " The orange bars show how many of the sent boxes have incomplete HU details."}
+            </p>
+          )}
+
+          <GroupedBarChart
+            periods={periods}
+            valuesByPeriod={valuesByPeriod}
+            series={series}
+            axis={getCountAxis(highest)}
+            monthly={monthly}
+            ariaLabel={`${series.map((item) => item.label).join(", ")} per ${interval} for ${period}`}
+          />
         </>
       )}
     </ChartCard>
   );
 }
 
-function SkuChart({ mixing, period, printOnly }) {
+function FillChart({ dispatch, periods, period, monthly }) {
+  const valuesByPeriod = new Map();
+  let highest = 100;
+
+  for (const row of dispatch) {
+    if (row.mode !== "AIR" && row.mode !== "SEA") continue;
+    if (!Number.isFinite(row.averageFill) || row.averageFill < 0) continue;
+
+    const entry = valuesByPeriod.get(row.period) ?? {};
+    entry[row.mode] = row.averageFill;
+    valuesByPeriod.set(row.period, entry);
+    highest = Math.max(highest, row.averageFill);
+  }
+
+  return (
+    <ChartCard
+      title={`AIR vs SEA carton fill · ${period}`}
+      note={`Average fill per sent carton, by ${monthly ? "day" : "month"}. A gap means no recorded dispatch for that mode.`}
+    >
+      {valuesByPeriod.size === 0 ? (
+        <Typography variant="body2">
+          No AIR or SEA fill data for this period.
+        </Typography>
+      ) : (
+        <>
+          <Legend
+            series={fillSeries}
+            referenceLabel="Dashed line = 100% full"
+          />
+
+          <GroupedBarChart
+            periods={periods}
+            valuesByPeriod={valuesByPeriod}
+            series={fillSeries}
+            axis={getFillAxis(highest)}
+            monthly={monthly}
+            percentage
+            ariaLabel={`Average AIR and SEA carton fill for ${period}. Exact values are in the Dispatch and fill table.`}
+          />
+        </>
+      )}
+    </ChartCard>
+  );
+}
+
+function SkuChart({ mixing, period }) {
   const counts = new Map();
   let total = 0;
 
@@ -317,7 +516,6 @@ function SkuChart({ mixing, period, printOnly }) {
     <ChartCard
       title={`SKU mixing · ${period}`}
       note="Share of all sent cartons across shipping modes. Each carton counts once, even when it carries several HU stickers."
-      printOnly={printOnly}
     >
       {total === 0 ? (
         <Typography variant="body2">
@@ -351,6 +549,7 @@ function SkuChart({ mixing, period, printOnly }) {
                     rx="3"
                     fill="#EDF2F5"
                   />
+
                   <rect
                     x={left}
                     y={top}
@@ -382,8 +581,8 @@ function SkuChart({ mixing, period, printOnly }) {
 
 export default function ShipmentCharts({
   tab,
-  dispatch,
-  mixing,
+  dispatch = [],
+  mixing = [],
   period,
   monthly,
 }) {
@@ -392,17 +591,32 @@ export default function ShipmentCharts({
       <style>{chartStyles}</style>
 
       {tab === 1 && (
-        <FillChart
-          dispatch={dispatch}
-          period={period}
-          monthly={monthly}
-          printOnly={false}
-        />
+        <DispatchCharts dispatch={dispatch} period={period} monthly={monthly} />
       )}
 
-      {tab === 2 && (
-        <SkuChart mixing={mixing} period={period} printOnly={false} />
-      )}
+      {tab === 2 && <SkuChart mixing={mixing} period={period} />}
     </Box>
+  );
+}
+
+function DispatchCharts({ dispatch, period, monthly }) {
+  const periods = getPeriods(period, monthly);
+
+  return (
+    <>
+      <HuComparisonChart
+        dispatch={dispatch}
+        periods={periods}
+        period={period}
+        monthly={monthly}
+      />
+
+      <FillChart
+        dispatch={dispatch}
+        periods={periods}
+        period={period}
+        monthly={monthly}
+      />
+    </>
   );
 }
