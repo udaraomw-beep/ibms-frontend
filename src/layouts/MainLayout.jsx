@@ -1,84 +1,39 @@
 import {
   AppBar,
   Box,
-  Toolbar,
-  Typography,
   Drawer,
   List,
   ListItemButton,
   ListItemIcon,
   ListItemText,
+  Toolbar,
+  Typography,
 } from "@mui/material";
 
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import SyncIcon from "@mui/icons-material/Sync";
 import QrCodeScannerIcon from "@mui/icons-material/QrCodeScanner";
-import LocationOnIcon from "@mui/icons-material/LocationOn";
 import InventoryIcon from "@mui/icons-material/Inventory";
 import PrintIcon from "@mui/icons-material/Print";
 import LocalShippingIcon from "@mui/icons-material/LocalShipping";
 import HistoryIcon from "@mui/icons-material/History";
 import AssessmentIcon from "@mui/icons-material/Assessment";
+import SettingsIcon from "@mui/icons-material/Settings";
 
-import { Outlet, useNavigate, useLocation } from "react-router-dom";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
 const drawerWidth = 230;
 
 const menuItems = [
-  {
-    label: "Dashboard",
-    path: "/",
-    icon: DashboardIcon,
-    ready: true,
-  },
-  {
-    label: "Data Update",
-    path: "/data-update",
-    icon: SyncIcon,
-    ready: true,
-  },
-  {
-    label: "HU-In",
-    path: "/hu-in",
-    icon: QrCodeScannerIcon,
-    ready: true,
-  },
-  {
-    label: "HU-Location",
-    path: "/hu-location",
-    icon: LocationOnIcon,
-    ready: false,
-  },
-  {
-    label: "HU-Mixing",
-    path: "/hu-mixing",
-    icon: InventoryIcon,
-    ready: true,
-  },
-  {
-    label: "Mergeable",
-    path: "/mergeable",
-    icon: PrintIcon,
-    ready: true,
-  },
-  {
-    label: "HU-Out",
-    path: "/hu-out",
-    icon: LocalShippingIcon,
-    ready: true,
-  },
-  {
-    label: "Stock Sent History",
-    path: "/stock-history",
-    icon: HistoryIcon,
-    ready: true,
-  },
-  {
-    label: "Reports",
-    path: "/reports",
-    icon: AssessmentIcon,
-    ready: true,
-  },
+  { label: "Dashboard", path: "/", icon: DashboardIcon },
+  { label: "Data Update", path: "/data-update", icon: SyncIcon },
+  { label: "HU-In", path: "/hu-in", icon: QrCodeScannerIcon },
+  { label: "HU-Mixing", path: "/hu-mixing", icon: InventoryIcon },
+  { label: "Mergeable", path: "/mergeable", icon: PrintIcon },
+  { label: "HU-Out", path: "/hu-out", icon: LocalShippingIcon },
+  { label: "Stock Sent History", path: "/stock-history", icon: HistoryIcon },
+  { label: "Reports", path: "/reports", icon: AssessmentIcon },
+  { label: "Settings", path: "/settings", icon: SettingsIcon },
 ];
 
 export default function MainLayout() {
@@ -89,9 +44,7 @@ export default function MainLayout() {
     <Box sx={{ display: "flex", minHeight: "100vh" }}>
       <AppBar
         position="fixed"
-        sx={{
-          zIndex: (theme) => theme.zIndex.drawer + 1,
-        }}
+        sx={{ zIndex: (theme) => theme.zIndex.drawer + 1 }}
       >
         <Toolbar>
           <Typography variant="h6" sx={{ flexGrow: 1 }}>
@@ -107,7 +60,6 @@ export default function MainLayout() {
         sx={{
           width: drawerWidth,
           flexShrink: 0,
-
           "& .MuiDrawer-paper": {
             width: drawerWidth,
             boxSizing: "border-box",
@@ -121,21 +73,20 @@ export default function MainLayout() {
         <List sx={{ px: 1, py: 2 }}>
           {menuItems.map((item) => {
             const Icon = item.icon;
+            const isSelected = location.pathname === item.path;
 
             return (
               <ListItemButton
                 key={item.path}
-                disabled={!item.ready}
-                selected={location.pathname === item.path}
+                selected={isSelected}
+                aria-current={isSelected ? "page" : undefined}
                 onClick={() => navigate(item.path)}
                 sx={{
                   borderRadius: 1,
                   mb: 0.5,
-
                   "&.Mui-selected": {
                     backgroundColor: "#2563EB",
                   },
-
                   "&.Mui-selected:hover": {
                     backgroundColor: "#1D4ED8",
                   },

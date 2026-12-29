@@ -1,16 +1,16 @@
 import {
-  Paper,
   Box,
   Button,
-  TextField,
-  FormControl,
-  Select,
-  MenuItem,
   Checkbox,
-  ListItemText,
-  Tooltip,
-  InputAdornment,
+  FormControl,
   IconButton,
+  InputAdornment,
+  ListItemText,
+  MenuItem,
+  Paper,
+  Select,
+  TextField,
+  Tooltip,
 } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 
@@ -21,7 +21,28 @@ function QuickSelect({
   onChange,
   minWidth = 120,
 }) {
-  const available = [...new Set([...options, ...values])];
+  const available = [...new Set([...options, ...values])].filter(
+    (option) => option != null && option !== "",
+  );
+
+  function handleChange(event) {
+    const value = event.target.value;
+    const selected = typeof value === "string" ? value.split(",") : value;
+
+    // The empty menu item clears only this dropdown.
+    onChange(selected.includes("") ? [] : selected);
+  }
+
+  function renderSelection(selected) {
+    if (selected.length === 0) return `${label}: All`;
+
+    if (selected.length === 1) {
+      const value = selected[0] === "PENDING_REVIEW" ? "Review" : selected[0];
+      return `${label}: ${value}`;
+    }
+
+    return `${label}: ${selected.length} selected`;
+  }
 
   return (
     <FormControl size="small" sx={{ minWidth, maxWidth: 210 }}>
@@ -29,24 +50,9 @@ function QuickSelect({
         multiple
         displayEmpty
         value={values}
+        onChange={handleChange}
+        renderValue={renderSelection}
         inputProps={{ "aria-label": label }}
-        onChange={(event) => {
-          const selected = event.target.value;
-          onChange(
-            typeof selected === "string" ? selected.split(",") : selected,
-          );
-        }}
-        renderValue={(selected) => {
-          if (selected.length === 0) return `${label}: All`;
-
-          if (selected.length === 1) {
-            const value =
-              selected[0] === "PENDING_REVIEW" ? "Review" : selected[0];
-            return `${label}: ${value}`;
-          }
-
-          return `${label}: ${selected.length} selected`;
-        }}
         MenuProps={{
           PaperProps: { sx: { maxHeight: 320 } },
         }}
@@ -57,13 +63,7 @@ function QuickSelect({
           backgroundColor: "#FFFFFF",
         }}
       >
-        <MenuItem
-          dense
-          onClick={(event) => {
-            event.stopPropagation();
-            onChange([]);
-          }}
-        >
+        <MenuItem dense value="">
           <ListItemText
             primary="Clear selection"
             primaryTypographyProps={{
@@ -90,6 +90,18 @@ function QuickSelect({
     </FormControl>
   );
 }
+
+const buttonStyle = {
+  minHeight: 32,
+  minWidth: 48,
+  px: 1.5,
+  py: 0.4,
+  fontSize: 12,
+  fontWeight: 600,
+  textTransform: "none",
+  borderRadius: 1,
+  whiteSpace: "nowrap",
+};
 
 export default function StockQuickFilters({
   search,
@@ -149,18 +161,6 @@ export default function StockQuickFilters({
       tooltip: "Show cartons with zero pieces and empty contents.",
     },
   ];
-
-  const buttonStyle = {
-    minHeight: 32,
-    minWidth: 48,
-    px: 1.5,
-    py: 0.4,
-    fontSize: 12,
-    fontWeight: 600,
-    textTransform: "none",
-    borderRadius: 1,
-    whiteSpace: "nowrap",
-  };
 
   return (
     <Paper variant="outlined" sx={{ p: 1.2, flexShrink: 0, borderRadius: 1 }}>
@@ -235,14 +235,6 @@ export default function StockQuickFilters({
           {showDetails ? "Compact Columns" : "More Columns"}
         </Button>
 
-        <Tooltip title="Quantity editing is not enabled yet">
-          <span>
-            <Button variant="outlined" disabled sx={buttonStyle}>
-              Edit Selected
-            </Button>
-          </span>
-        </Tooltip>
-
         <Button
           variant="contained"
           disableElevation
@@ -269,7 +261,6 @@ export default function StockQuickFilters({
                 disableElevation
                 variant={item.active ? "contained" : "outlined"}
                 color="primary"
-                disabled={item.disabled}
                 onClick={item.action}
                 aria-pressed={item.active}
                 sx={{
@@ -312,6 +303,14 @@ export default function StockQuickFilters({
           options={options.tpp || []}
           onChange={(value) => onFilterChange("tpp", value)}
           minWidth={105}
+        />
+
+        <QuickSelect
+          label="Location"
+          values={filters.desk || []}
+          options={options.desk || []}
+          onChange={(value) => onFilterChange("desk", value)}
+          minWidth={124}
         />
 
         <QuickSelect

@@ -56,7 +56,7 @@ const COMPACT_COLUMNS = [
     sort: "fillPercentage",
     width: 100,
   },
-  { field: "desk_location_name", label: "Desk", width: 76 },
+  { field: "desk_location_name", label: "Location", width: 112 },
   { field: "status", label: "Status", width: 165 },
 ];
 
@@ -206,6 +206,13 @@ function renderCell(record, column, onRevalidated) {
   const field = column.field;
 
   switch (field) {
+    case "desk_location_name":
+      return (
+        <span style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>
+          {record.desk_location_name || "—"}
+        </span>
+      );
+
     case "registered_at":
     case "updated_at":
       return formatDate(record[field], column.fullDate);
@@ -260,6 +267,7 @@ function renderCell(record, column, onRevalidated) {
           }}
         >
           <StockStatus status={record.status} />
+
           {record.status === "PENDING_REVIEW" && onRevalidated && (
             <ReviewHUAction record={record} onActivated={onRevalidated} />
           )}
@@ -311,7 +319,6 @@ export default function StockTable({
   const showSelection =
     archiveSelectionEnabled && typeof onSelectedHUsChange === "function";
 
-  // Keep HU Number as the leftmost sticky column, including in archive mode.
   const columns = [
     HU_COLUMN,
     ...(showSelection ? [SELECT_COLUMN] : []),
@@ -323,6 +330,7 @@ export default function StockTable({
   const pageHUs = showSelection
     ? records.filter(isSelectableEmptyHU).map((row) => row.handling_unit_id)
     : [];
+
   const selectedOnPage = pageHUs.filter((hu) => selectedSet.has(hu)).length;
   const wholePageSelected =
     pageHUs.length > 0 && selectedOnPage === pageHUs.length;
@@ -338,6 +346,7 @@ export default function StockTable({
     if (!showSelection || loading) return;
 
     const next = new Set(selectedHUs);
+
     for (const hu of huNumbers) {
       if (checked) next.add(hu);
       else next.delete(hu);
@@ -515,6 +524,7 @@ export default function StockTable({
             {records.map((record, rowIndex) => {
               const selected =
                 showSelection && selectedSet.has(record.handling_unit_id);
+
               const rowColor = selected
                 ? "#E2EDFF"
                 : rowIndex % 2 === 0

@@ -35,7 +35,7 @@ function formatPercent(value) {
 }
 
 function originalHu(line) {
-  // Keep HU identifiers as text. A 20-digit HU loses precision as a JS number.
+  // HU numbers can be 20 digits long. Keep them as text.
   return typeof line?.hu === "string" ? line.hu.trim() : "";
 }
 
@@ -76,6 +76,7 @@ function prepareDailyReport(cartons) {
 
     for (const line of lines) {
       const hu = originalHu(line);
+
       if (hu) {
         originalHus.add(hu);
       } else {
@@ -83,6 +84,7 @@ function prepareDailyReport(cartons) {
       }
 
       const pieces = numericValue(line?.pieces);
+
       if (pieces === null) {
         missingDetails = true;
       } else {
@@ -192,9 +194,11 @@ export default function DailySentReportSheet({ report }) {
                 index === 0 ||
                 boxes[index - 1].carton.batchId !== carton.batchId;
 
-              // Keep the dispatched box visible even when no lines were saved.
+              // Show the box even when an older dispatch has no saved lines.
               const displayLines = lines.length > 0 ? lines : [null];
               const rowCount = displayLines.length;
+              const huOutLocation =
+                text(carton.huOutLocation) || "Not recorded";
 
               const comments = [
                 text(carton.comments),
@@ -231,8 +235,19 @@ export default function DailySentReportSheet({ report }) {
                             <td rowSpan={rowCount}>
                               {text(carton.sentTime) || "—"}
                             </td>
+
                             <td rowSpan={rowCount} className="huout-id">
                               {text(carton.hu) || "—"}
+                              <div
+                                style={{
+                                  marginTop: "0.2em",
+                                  whiteSpace: "normal",
+                                  overflowWrap: "anywhere",
+                                  lineHeight: 1.3,
+                                }}
+                              >
+                                HU-Out location: {huOutLocation}
+                              </div>
                             </td>
                           </Fragment>
                         )}

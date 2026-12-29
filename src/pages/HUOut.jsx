@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
   Box,
   Button,
   LinearProgress,
@@ -16,6 +20,7 @@ import {
   Typography,
 } from "@mui/material";
 
+import QrCodeScannerIcon from "@mui/icons-material/QrCodeScanner";
 import api from "../services/api.js";
 
 const BASE = "/hu-out";
@@ -45,6 +50,13 @@ async function post(action, body) {
 }
 
 export default function HUOut() {
+  const [desk, setDesk] = useState(null);
+  const [deskDialog, setDeskDialog] = useState(true);
+  const [deskError, setDeskError] = useState("");
+  const [qr, setQr] = useState("");
+  const deskLock = useRef(false);
+  const [checkingDesk, setCheckingDesk] = useState(false);
+  const deskInputRef = useRef(null);
   const [input, setInput] = useState("");
   const [current, setCurrent] = useState([]);
   const [options, setOptions] = useState([]);
@@ -126,6 +138,55 @@ export default function HUOut() {
     };
   }, []);
 
+  useEffect(() => {
+    if (desk && ready) inputRef.current?.focus();
+    else if (deskDialog && !checkingDesk) deskInputRef.current?.focus();
+  }, [desk, ready, checkingDesk, deskDialog]);
+
+  async function scanDesk(value) {
+    if (deskLock.current || locked.current) return;
+    const qrValue = value.trim();
+    if (!qrValue) return;
+    deskLock.current = true;
+    setCheckingDesk(true);
+    setDeskError("");
+    try {
+      const selected = await post("desk", { qrValue });
+      if (!mounted.current) return;
+      if (
+        selected.qrValue !== "DESK-01" ||
+        !selected.workDate ||
+        !selected.locationName
+      ) {
+        throw new Error("The desk response is incomplete. Scan DESK-01 again.");
+      }
+      setDesk(selected);
+      setDeskDialog(false);
+      setNotice({
+        severity: "success",
+        message:
+          "Desk ready. " +
+          (stopped.current
+            ? "Continue the unfinished carton below."
+            : "Scan the first carton sticker."),
+      });
+    } catch (error) {
+      if (mounted.current) setDeskError(messageOf(error));
+    } finally {
+      deskLock.current = false;
+      if (mounted.current) {
+        setCheckingDesk(false);
+        setQr("");
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (!deskDialog || qr.trim() !== "DESK-01" || checkingDesk) return;
+    const timer = setTimeout(() => void scanDesk(qr), 180);
+    return () => clearTimeout(timer);
+  }, [qr, deskDialog, checkingDesk, busy]);
+
   function acceptResponse(row, labels) {
     if (row.scan_result === "WAITING") {
       updateBox(labels, row.completeOptions || []);
@@ -149,7 +210,8 @@ export default function HUOut() {
   }
 
   async function processScans(chosenHU = null) {
-    if (locked.current || !queueReady.current || stopped.current) return;
+    if (!desk || locked.current || !queueReady.current || stopped.current)
+      return;
 
     locked.current = true;
     setBusy(true);
@@ -158,7 +220,7 @@ export default function HUOut() {
     try {
       if (chosenHU) {
         const labels = currentBox.current;
-        const row = await post("resolve", { labels, chosenHU });
+        const row = await post("resolve", { labels, chosenHU, desk });
         if (!mounted.current) return;
         queueChanged = acceptResponse(row, labels);
       }
@@ -178,7 +240,7 @@ export default function HUOut() {
           });
         } else {
           const labels = [...currentBox.current, hu];
-          const row = await post("resolve", { labels });
+          const row = await post("resolve", { labels, desk });
           if (!mounted.current) return;
           if (acceptResponse(row, labels)) queueChanged = true;
         }
@@ -197,6 +259,12 @@ export default function HUOut() {
     } catch (error) {
       if (mounted.current) {
         pause(true);
+        if (error.response?.data?.code === "DESK_SCAN_REQUIRED") {
+          setDesk(null);
+          setDeskError(messageOf(error));
+          setDeskDialog(true);
+          setQr("");
+        }
         const message = messageOf(error);
         remember("Review", message);
         setNotice({ severity: "warning", message });
@@ -229,6 +297,7 @@ export default function HUOut() {
   }
 
   function enqueue(raw) {
+    if (!desk || !ready) return;
     const entries = raw.trim().split(/\s+/).filter(Boolean);
     if (!entries.length) return;
 
@@ -311,15 +380,95 @@ export default function HUOut() {
       </Typography>
 
       <Paper variant="outlined" sx={{ p: 2 }}>
+        {desk ? (
+          <Typography>
+            Active HU-Out location <strong>{desk.locationName}</strong> ·{" "}
+            {desk.workDate}
+          </Typography>
+        ) : (
+          <Button onClick={() => setDeskDialog(true)}>
+            Scan desk location
+          </Button>
+        )}
+      </Paper>
+
+      <Dialog
+        open={deskDialog}
+        fullWidth
+        maxWidth="xs"
+        disableRestoreFocus
+        aria-labelledby="out-desk-title"
+        onClose={() => {
+          if (!deskLock.current) setDeskDialog(false);
+        }}
+        slotProps={{
+          transition: {
+            onEntered: () => deskInputRef.current?.focus(),
+            onExited: () => inputRef.current?.focus(),
+          },
+        }}
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void scanDesk(qr);
+          }}
+        >
+          <DialogTitle id="out-desk-title" textAlign="center">
+            Scan Desk Location
+          </DialogTitle>
+          <DialogContent>
+            <Stack spacing={2} alignItems="center" sx={{ pt: 2 }}>
+              <QrCodeScannerIcon color="primary" sx={{ fontSize: 80 }} />
+              <Typography>
+                Scan your desk sticker or type the desk code.
+              </Typography>
+              <TextField
+                autoFocus
+                fullWidth
+                inputRef={deskInputRef}
+                label="Desk Location"
+                placeholder="DESK-01"
+                value={qr}
+                disabled={checkingDesk}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setQr(value);
+                  setDeskError("");
+                }}
+              />
+              {deskError && <Alert severity="warning">{deskError}</Alert>}
+              {checkingDesk && (
+                <LinearProgress
+                  sx={{ width: "100%" }}
+                  aria-label="Checking desk"
+                />
+              )}
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button
+              disabled={checkingDesk}
+              onClick={() => setDeskDialog(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={checkingDesk || !qr.trim()}>
+              Use desk
+            </Button>
+          </DialogActions>
+        </form>
+      </Dialog>
+
+      <Paper variant="outlined" sx={{ p: 2 }}>
         <Stack spacing={1.25}>
           <TextField
-            autoFocus
             fullWidth
             inputRef={inputRef}
             label="Scan HU sticker"
             helperText="Scan all stickers on one box in any order. When Carton added appears, start the next box."
             value={input}
-            disabled={!ready}
+            disabled={!ready || !desk}
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
@@ -341,7 +490,7 @@ export default function HUOut() {
           <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
             <Button
               variant="outlined"
-              disabled={!ready || !input.trim()}
+              disabled={!desk || !ready || !input.trim()}
               onClick={() => enqueue(input)}
             >
               Read sticker
@@ -373,7 +522,7 @@ export default function HUOut() {
                 <Button
                   key={hu}
                   variant="outlined"
-                  disabled={busy || !ready}
+                  disabled={!desk || busy || !ready}
                   onClick={() => resume(hu)}
                 >
                   Finish box {hu}
@@ -384,7 +533,10 @@ export default function HUOut() {
 
           {paused && pendingCount > 0 && (
             <Stack direction="row" spacing={1}>
-              <Button disabled={busy || !ready} onClick={() => resume()}>
+              <Button
+                disabled={!desk || busy || !ready}
+                onClick={() => resume()}
+              >
                 Read next waiting sticker
               </Button>
               <Button disabled={busy} onClick={discardNext}>
@@ -446,7 +598,9 @@ export default function HUOut() {
 
             <Button
               variant="contained"
-              disabled={busy || !ready || !queue.length || unfinished || paused}
+              disabled={
+                !desk || busy || !ready || !queue.length || unfinished || paused
+              }
               onClick={() =>
                 queueAction("send", {
                   batchId: queue[0].batch_id,
@@ -463,7 +617,8 @@ export default function HUOut() {
               <TableHead>
                 <TableRow>
                   <TableCell>Carton HU</TableCell>
-                  <TableCell>Desk</TableCell>
+                  <TableCell>HU-In location</TableCell>
+                  <TableCell>HU-Out location</TableCell>
                   <TableCell align="right">Pieces</TableCell>
                   <TableCell align="right">Fill</TableCell>
                   <TableCell align="right">Action</TableCell>
@@ -474,6 +629,9 @@ export default function HUOut() {
                   <TableRow key={row.queue_entry_id}>
                     <TableCell>{row.handling_unit_id}</TableCell>
                     <TableCell>{row.desk_location_name || "—"}</TableCell>
+                    <TableCell>
+                      {row.hu_out_desk_location_name || "—"}
+                    </TableCell>
                     <TableCell align="right">{row.pieces}</TableCell>
                     <TableCell align="right">
                       {Number(row.fill_percentage).toLocaleString("en-GB", {
@@ -485,7 +643,9 @@ export default function HUOut() {
                       <Button
                         size="small"
                         color="warning"
-                        disabled={busy || !ready || unfinished || paused}
+                        disabled={
+                          !desk || busy || !ready || unfinished || paused
+                        }
                         onClick={() =>
                           queueAction("return", {
                             hu: row.handling_unit_id,
@@ -502,7 +662,7 @@ export default function HUOut() {
 
                 {ready && !queue.length && (
                   <TableRow>
-                    <TableCell colSpan={5}>
+                    <TableCell colSpan={6}>
                       The outgoing queue is empty.
                     </TableCell>
                   </TableRow>
