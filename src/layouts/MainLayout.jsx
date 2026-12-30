@@ -1,6 +1,9 @@
+import { useState } from "react";
 import {
+  Alert,
   AppBar,
   Box,
+  Button,
   Drawer,
   List,
   ListItemButton,
@@ -19,8 +22,9 @@ import LocalShippingIcon from "@mui/icons-material/LocalShipping";
 import HistoryIcon from "@mui/icons-material/History";
 import AssessmentIcon from "@mui/icons-material/Assessment";
 import SettingsIcon from "@mui/icons-material/Settings";
+import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, Outlet, useLocation } from "react-router-dom";
 
 const drawerWidth = 230;
 
@@ -34,11 +38,39 @@ const menuItems = [
   { label: "Stock Sent History", path: "/stock-history", icon: HistoryIcon },
   { label: "Reports", path: "/reports", icon: AssessmentIcon },
   { label: "Settings", path: "/settings", icon: SettingsIcon },
+  {
+    label: "User Management",
+    path: "/user-management",
+    icon: ManageAccountsIcon,
+    adminOnly: true,
+  },
 ];
 
-export default function MainLayout() {
-  const navigate = useNavigate();
+export default function MainLayout({ currentUser, onLogout }) {
   const location = useLocation();
+  const [signingOut, setSigningOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+
+  const visibleMenuItems = menuItems.filter(
+    (item) => !item.adminOnly || currentUser.role === "ADMIN",
+  );
+
+  async function handleSignOut() {
+    if (signingOut) return;
+
+    setSigningOut(true);
+    setLogoutError("");
+
+    try {
+      await onLogout();
+    } catch (error) {
+      setLogoutError(
+        error.response?.data?.message ||
+          "Could not confirm sign-out. Please try again before leaving this PC.",
+      );
+      setSigningOut(false);
+    }
+  }
 
   return (
     <Box sx={{ display: "flex", minHeight: "100vh" }}>
@@ -46,12 +78,29 @@ export default function MainLayout() {
         position="fixed"
         sx={{ zIndex: (theme) => theme.zIndex.drawer + 1 }}
       >
-        <Toolbar>
+        <Toolbar sx={{ gap: 2 }}>
           <Typography variant="h6" sx={{ flexGrow: 1 }}>
             OMEGALINE | IBMS
           </Typography>
 
-          <Typography variant="body2">Development</Typography>
+          <Typography
+            variant="body2"
+            sx={{ display: { xs: "none", md: "block" } }}
+          >
+            IBMS
+          </Typography>
+
+          <Typography variant="body2">{currentUser.username}</Typography>
+
+          <Button
+            color="inherit"
+            size="small"
+            variant="outlined"
+            disabled={signingOut}
+            onClick={handleSignOut}
+          >
+            {signingOut ? "Signing out…" : "Sign out"}
+          </Button>
         </Toolbar>
       </AppBar>
 
@@ -70,26 +119,27 @@ export default function MainLayout() {
       >
         <Toolbar />
 
-        <List sx={{ px: 1, py: 2 }}>
-          {menuItems.map((item) => {
+        <List
+          component="nav"
+          aria-label="Main navigation"
+          sx={{ px: 1, py: 2 }}
+        >
+          {visibleMenuItems.map((item) => {
             const Icon = item.icon;
-            const isSelected = location.pathname === item.path;
+            const selected = location.pathname === item.path;
 
             return (
               <ListItemButton
                 key={item.path}
-                selected={isSelected}
-                aria-current={isSelected ? "page" : undefined}
-                onClick={() => navigate(item.path)}
+                component={Link}
+                to={item.path}
+                selected={selected}
+                aria-current={selected ? "page" : undefined}
                 sx={{
                   borderRadius: 1,
                   mb: 0.5,
-                  "&.Mui-selected": {
-                    backgroundColor: "#2563EB",
-                  },
-                  "&.Mui-selected:hover": {
-                    backgroundColor: "#1D4ED8",
-                  },
+                  "&.Mui-selected": { backgroundColor: "#2563EB" },
+                  "&.Mui-selected:hover": { backgroundColor: "#1D4ED8" },
                 }}
               >
                 <ListItemIcon sx={{ color: "#FFFFFF", minWidth: 38 }}>
@@ -105,15 +155,17 @@ export default function MainLayout() {
 
       <Box
         component="main"
-        sx={{
-          flexGrow: 1,
-          minWidth: 0,
-          p: 3,
-          boxSizing: "border-box",
-        }}
+        sx={{ flexGrow: 1, minWidth: 0, p: 3, boxSizing: "border-box" }}
       >
         <Toolbar />
-        <Outlet />
+
+        {logoutError && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {logoutError}
+          </Alert>
+        )}
+
+        <Outlet context={{ currentUser }} />
       </Box>
     </Box>
   );
